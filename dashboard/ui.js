@@ -135,7 +135,40 @@ var DashUI = (() => {
       .call((g) => g.select(".domain").style("stroke", "var(--as)")).call((g) => g.selectAll("line").style("stroke", "var(--as)"));
     return { svg, x, W, m };
   }
-  const yAs = (svg, y, m, W, ticks = 5) => svg.append("g").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(ticks, "%")).call((g) => g.select(".domain").remove()).call((g) => g.selectAll("line").attr("x2", W - m.l - m.r).style("stroke", "var(--raster)"));
+  const yAs = (svg, y, m, W, ticks = 5, fmt = "%") => svg.append("g").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(ticks, fmt)).call((g) => g.select(".domain").remove()).call((g) => g.selectAll("line").attr("x2", W - m.l - m.r).style("stroke", "var(--raster)"));
+
+  /* Lijngrafiek per week met een lijn per soort registratie (te laat, ziek, ongeoorloofd, …). De legenda bestaat uit
+   * knoppen waarmee je een lijn aan of uit zet; de as schaalt mee met wat aan staat. Welke lijnen uit staan blijft per
+   * grafiek (`id`) onthouden zolang de pagina open is.
+   * reeksen: [{ id, naam, kleur, waarde(week) -> getal of null, tekst(week) -> tekst in de tooltip }].
+   * procent: de waarden zijn aandelen (as in procenten); anders aantallen. */
+  const verloopUit = new Map();
+  function verloop(ouder, weken, { id, titel, label, uitleg = "", niveau = "h3", reeksen, procent = true, H = 240, kop = (w) => w.week }) {
+    if (!verloopUit.has(id)) verloopUit.set(id, new Set());
+    const uit = verloopUit.get(id), { chart, legenda } = grafiek(ouder, { titel, label, uitleg, niveau });
+    chart.style.position = "relative";
+    const teken = () => {
+      chart.replaceChildren();
+      const aan = reeksen.filter((r) => !uit.has(r.id)), { svg, x, W, m } = kader(chart, weken, H), T = tip(chart);
+      const top = Math.max(procent ? 0.05 : 4, d3.max(aan, (r) => d3.max(weken, (w) => r.waarde(w))) || 0);
+      const y = d3.scaleLinear([0, top], [H - m.b, m.t]).nice();
+      yAs(svg, y, m, W, 4, procent ? "%" : "d");
+      aan.forEach((r) => {
+        const pts = weken.filter((w) => r.waarde(w) != null);
+        svg.append("path").datum(pts).attr("fill", "none").style("stroke", r.kleur).attr("stroke-width", 2).attr("stroke-linejoin", "round").attr("d", d3.line((w) => x(w.maandag), (w) => y(r.waarde(w))));
+        svg.append("g").selectAll("circle").data(pts).join("circle").attr("cx", (w) => x(w.maandag)).attr("cy", (w) => y(r.waarde(w))).attr("r", 3).style("fill", r.kleur);
+      });
+      const bw = (W - m.l - m.r) / Math.max(1, weken.length);
+      weken.forEach((w) => svg.append("rect").attr("x", x(w.maandag) - bw / 2).attr("width", bw).attr("y", m.t).attr("height", H - m.b - m.t).attr("fill", "transparent")
+        .on("mousemove", (e) => T.toon(e, [[kop(w), ""], ...aan.map((r) => [r.naam, r.waarde(w) == null ? "—" : r.tekst(w)])])).on("mouseleave", () => T.weg()));
+    };
+    reeksen.forEach((r) => {
+      const b = h("button", { type: "button", class: "lg-knop", "aria-pressed": String(!uit.has(r.id)), title: `${r.naam} aan of uit zetten` }, [h("i", { class: "sw", style: `background:${r.kleur}` }), r.naam]);
+      b.addEventListener("click", () => { if (uit.has(r.id)) uit.delete(r.id); else uit.add(r.id); b.setAttribute("aria-pressed", String(!uit.has(r.id))); teken(); });
+      legenda.appendChild(b);
+    });
+    teken();
+  }
 
   /* Lijntje per week (aanwezig %), voor de tabel met studenten. Weken zonder lessen laten een gat. */
   function sparkline(weken, alleWeken, { W = 110, H = 26 } = {}) {
@@ -199,5 +232,5 @@ var DashUI = (() => {
   }
   const nl = (ms, metTijd = false) => new Date(ms).toLocaleDateString("nl-NL", { day: "numeric", month: "short", year: "numeric", ...(metTijd ? { hour: "2-digit", minute: "2-digit" } : {}) });
 
-  return { KLEIN, h, knop, schaduw, breedte, tip, metTip, cel, heat, wekenVan, lijst, twee, num, grafiek, staal, kader, yAs, sparkline, losseSvg, svgNaarPng, kopieer, leegte, signaal, nl };
+  return { KLEIN, h, knop, schaduw, breedte, tip, metTip, cel, heat, wekenVan, lijst, twee, num, grafiek, staal, kader, yAs, verloop, sparkline, losseSvg, svgNaarPng, kopieer, leegte, signaal, nl };
 })();

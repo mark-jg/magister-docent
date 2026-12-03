@@ -41,6 +41,19 @@
     });
   }
 
+  /* Te laat, ziek en de soorten afwezigheid elk als eigen lijn: zo zie je per soort of het oploopt of afneemt. */
+  const SOORTEN = [["te_laat", "te_laat_pct", "Te laat", "var(--c5)"], ["ziek", "ziek_pct", "Ziek", "var(--c1)"], ["ongeoorloofd", "ongeo_pct", "Ongeoorloofd", "var(--bad)"],
+    ["geoorloofd", "geo_pct", "Geoorloofd", "var(--c4)"], ["uitgestuurd", "uit_pct", "Uitgestuurd", "var(--c7)"]];
+  const pct1 = (v) => (v * 100).toFixed(1).replace(".", ",") + "%";
+  function verloop(sec, weken) {
+    const telt = (w) => w.telt_mee > 0 && !C.klein(w);
+    U.verloop(sec, weken, { id: "overzicht", titel: "Verloop per soort: te laat, ziek en afwezig",
+      label: "Lijngrafiek per week met een lijn voor te laat, ziek, ongeoorloofd afwezig, geoorloofd afwezig en uitgestuurd, als aandeel van de lessen. De cijfers staan ook in de tabel onderaan.",
+      uitleg: "Aandeel van de lessen per week. Klik op een soort om die lijn aan of uit te zetten; de schaal past zich aan. Te laat telt als aanwezig.",
+      kop: (w) => `${w.week} (${C.dagDatum(w.maandag)})`,
+      reeksen: SOORTEN.map(([veld, p, naam, kleur]) => ({ id: veld, naam, kleur, waarde: (w) => (telt(w) ? w[p] : null), tekst: (w) => `${pct1(w[p])} (${w[veld]} van ${w.telt_mee})` })) });
+  }
+
   Dash.view({ id: "overzicht", titel: "Overzicht", teken(sec, D) {
     const weken = D.calc.weken(), k = D.calc.kpi();
     if (!k) return U.leegte(sec, "Geen klaslessen in deze selectie. Kies een ruimere selectie of voeg een klas toe.");
@@ -54,11 +67,12 @@
     ]));
     lijnen(sec, weken, D);
     redenen(sec, weken);
+    verloop(sec, weken);
     const det = h("details", {}, h("summary", { text: "Cijfers per week als tabel" }));
-    U.lijst(det, [["Week"], ["Periode"], ["Soort"], ["Aanwezig", 1], ["Ziek", 1], ["Ongeoorloofd", 1], ["Lesmomenten", 1]], weken, (tr, w) => {
+    U.lijst(det, [["Week"], ["Periode"], ["Soort"], ["Aanwezig", 1], ["Te laat", 1], ["Ziek", 1], ["Ongeoorloofd", 1], ["Geoorloofd", 1], ["Uitgestuurd", 1], ["Lesmomenten", 1]], weken, (tr, w) => {
       const kl = C.klein(w);
       tr.insertCell().textContent = `${w.week} (${C.dagDatum(w.maandag)})`; tr.insertCell().textContent = w.periode; tr.insertCell().textContent = w.soort;
-      U.num(tr, kl ? "" : C.pct(w.pct)).title = kl ? U.KLEIN : ""; U.num(tr, kl ? "" : C.pct(w.ziek_pct)); U.num(tr, kl ? "" : C.pct(w.ongeo_pct)); U.num(tr, w.lesmomenten);
+      U.num(tr, kl ? "" : C.pct(w.pct)).title = kl ? U.KLEIN : ""; ["te_laat_pct", "ziek_pct", "ongeo_pct", "geo_pct", "uit_pct"].forEach((v) => U.num(tr, kl ? "" : pct1(w[v]))); U.num(tr, w.lesmomenten);
     });
     sec.appendChild(det);
   } });

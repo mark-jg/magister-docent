@@ -24,6 +24,16 @@
     });
   }
 
+  /* Per week het aantal lessen te laat, ziek en afwezig, elk als eigen lijn. */
+  const SOORTEN = [["te_laat", "Te laat", "var(--c5)"], ["ziek", "Ziek", "var(--c1)"], ["ongeoorloofd", "Ongeoorloofd", "var(--bad)"], ["geoorloofd", "Geoorloofd", "var(--c4)"], ["uitgestuurd", "Uitgestuurd", "var(--c7)"]];
+  function verloop(ouder, det) {
+    U.verloop(ouder, det.weken, { id: "student", titel: "Verloop per soort: te laat, ziek en afwezig", procent: false, H: 200,
+      label: `Lijngrafiek per week met het aantal lessen te laat, ziek, ongeoorloofd afwezig, geoorloofd afwezig en uitgestuurd. ${det.weken.map((w) => `${w.week.replace("wk", "week")}: ${SOORTEN.map(([v, n]) => `${w[v]} ${n.toLowerCase()}`).join(", ")}`).join("; ")}.`,
+      uitleg: "Aantal lessen per week. Klik op een soort om die lijn aan of uit te zetten.",
+      kop: (w) => `${w.week.replace("wk", "week")} (${w.telt_mee} lessen)`,
+      reeksen: SOORTEN.map(([veld, naam, kleur]) => ({ id: veld, naam, kleur, waarde: (w) => w[veld], tekst: (w) => `${w[veld]} van ${w.telt_mee}` })) });
+  }
+
   function dagUur(ouder, det) {
     ouder.appendChild(h("h3", { text: "Dag en lesuur: hoe vaak gemist" }));
     const wrap = h("div", { class: "heat-wrap" }), T = U.tip(wrap), t = h("table", { class: "heat" });
@@ -78,6 +88,7 @@
     if (ps.signalen.length) el.appendChild(h("div", { class: "signalen" }, ps.signalen.map((s) => U.signaal(s))));
     else U.leegte(el, "Geen signaleringen voor deze student in deze selectie.");
     weekverloop(el, det);
+    verloop(el, det);
     const twee = h("div", { class: "detail-twee" }), a = h("div"), b = h("div");
     dagUur(a, det); vakken(b, det); twee.append(a, b); el.appendChild(twee);
     return kaart;

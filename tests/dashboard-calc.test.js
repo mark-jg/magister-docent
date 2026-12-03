@@ -231,3 +231,12 @@ test("vakcodes: leesbare naam, basis zonder periodevoorvoegsel, en overig", () =
   assert.deepStrictEqual(C.vakInfo("M2XYZ", "Nieuw vak"), { vakbasis: "XYZ", vak: "Nieuw vak", soort: "vak" });
   assert.strictEqual(C.opleidingVan("mip1b"), "MIP");
 });
+
+test("weken: te laat, geoorloofd en uitgestuurd per week als aandeel van de lessen", () => {
+  const L = [lm("TST1A", 0, 0, "09:00", "10:30", "ENG", 10, 8, { te_laat: 2, ziek: 0, geoorloofd: 1, ongeoorloofd: 0, uitgestuurd: 1 }), lm("TST1A", 0, 1, "09:00", "10:30", "NED", 10, 10, { te_laat: 1 })];
+  const [w] = C.weken(L, C.leeg());
+  assert.deepStrictEqual([w.te_laat, w.geoorloofd, w.uitgestuurd, w.overig], [3, 1, 1, 2]);
+  bijna(w.te_laat_pct, 0.15); bijna(w.geo_pct, 0.05); bijna(w.uit_pct, 0.05);
+  const sw = C.studentWeken(student(1, (w0, i) => ["te_laat", "geoorloofd", "uitgestuurd", "ziek"][i]));
+  assert.deepStrictEqual([sw[0].te_laat, sw[0].geoorloofd, sw[0].uitgestuurd, sw[0].ziek, sw[0].ongeoorloofd], [1, 1, 1, 1, 0]);
+});

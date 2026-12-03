@@ -123,7 +123,7 @@ test("export op klasniveau: geen naam of stamnummer, en geen groepjes onder de v
   /* Met een filter waarin alleen het groepje overblijft, staat er nergens een percentage. */
   const smal = kaal(E.klasniveau(D, C.leeg({ klas: "TST1A", vak: "Rekenen", periode: "" })));
   const wk = smal.find(([n]) => n === "Overzicht")[1].filter((r) => /^wk /.test(r[0]));
-  assert.deepStrictEqual(wk.map((r) => r.slice(0, 1).concat(r.slice(5))), [["wk 47", 91.7, 0, 8.3, 0], ["wk 48", "minder dan 5 studenten: niet getoond"]]);
+  assert.deepStrictEqual(wk.map((r) => r.slice(0, 1).concat(r.slice(5))), [["wk 47", 91.7, 0, 8.3, 0, 0, 0, 0], ["wk 48", "minder dan 5 studenten: niet getoond"]]);
 });
 
 test("export per student: met namen en de waarschuwing; pseudoniemen kent het dashboard niet", async () => {

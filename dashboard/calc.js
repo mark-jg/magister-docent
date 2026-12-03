@@ -100,8 +100,8 @@ var DashCalc = (() => {
   }
   /* groep: het grootste aantal studenten dat bij één van de lessen meetelde (voor de ondergrens van 5). */
   function tel(rs) {
-    const s = { lesmomenten: rs.length, telt_mee: 0, aanwezig: 0, ziek: 0, ongeoorloofd: 0, overig: 0, groep: 0 };
-    for (const r of rs) { s.telt_mee += +r.telt_mee; s.aanwezig += +r.aanwezig; s.ziek += +r.ziek; s.ongeoorloofd += +r.ongeoorloofd; s.overig += (+r.geoorloofd) + (+r.uitgestuurd); if (+r.telt_mee > s.groep) s.groep = +r.telt_mee; }
+    const s = { lesmomenten: rs.length, telt_mee: 0, aanwezig: 0, te_laat: 0, ziek: 0, ongeoorloofd: 0, geoorloofd: 0, uitgestuurd: 0, overig: 0, groep: 0 };
+    for (const r of rs) { s.telt_mee += +r.telt_mee; s.aanwezig += +r.aanwezig; s.te_laat += +r.te_laat || 0; s.ziek += +r.ziek; s.ongeoorloofd += +r.ongeoorloofd; s.geoorloofd += +r.geoorloofd; s.uitgestuurd += +r.uitgestuurd; s.overig += (+r.geoorloofd) + (+r.uitgestuurd); if (+r.telt_mee > s.groep) s.groep = +r.telt_mee; }
     s.pct = s.telt_mee ? s.aanwezig / s.telt_mee : null;
     return s;
   }
@@ -138,7 +138,8 @@ var DashCalc = (() => {
       const proj = g.filter((r) => r.vakbasis === "PROJ").length > g.length / 2;
       const per = groepen(g, (r) => r.periode).sort((a, b) => b[1].length - a[1].length)[0][0];
       return { week: "wk " + g[0].week, maandag, periode: per, intro, soort: intro ? "introweek" : proj ? "projectweek" : "lesweek", ...s,
-        ziek_pct: s.ziek / s.telt_mee, ongeo_pct: s.ongeoorloofd / s.telt_mee, overig_pct: s.overig / s.telt_mee };
+        ziek_pct: s.ziek / s.telt_mee, ongeo_pct: s.ongeoorloofd / s.telt_mee, overig_pct: s.overig / s.telt_mee,
+        te_laat_pct: s.te_laat / s.telt_mee, geo_pct: s.geoorloofd / s.telt_mee, uit_pct: s.uitgestuurd / s.telt_mee };
     });
   }
 
@@ -422,7 +423,7 @@ var DashCalc = (() => {
   }
   /* Weken van één student, in de vorm die trend() verwacht. */
   function studentWeken(rs) {
-    return perWeek(rs).map(([maandag, g]) => { const s = telStudent(g); return { maandag, week: "wk " + g[0].week, intro: isIntro(g), telt_mee: s.lessen, aanwezig: s.aanwezig, gemist: s.gemist, ongeoorloofd: s.ongeoorloofd, ziek: s.ziek, te_laat: s.te_laat, pct: s.pct }; });
+    return perWeek(rs).map(([maandag, g]) => { const s = telStudent(g); return { maandag, week: "wk " + g[0].week, intro: isIntro(g), telt_mee: s.lessen, aanwezig: s.aanwezig, gemist: s.gemist, ongeoorloofd: s.ongeoorloofd, ziek: s.ziek, geoorloofd: s.geoorloofd, uitgestuurd: s.uitgestuurd, te_laat: s.te_laat, pct: s.pct }; });
   }
 
   /* Eén rij per student: aanwezig %, trend, ongeoorloofd, ziek, te laat, ziek na aanwezigheid en het weekverloop. */

@@ -43,8 +43,8 @@ var DashExport = (() => {
       ["Kerncijfer", "Waarde", "Weken"],
       ...(k ? [["Aanwezig %, hele selectie", P(k.totaal_pct), ""], ["Aanwezig %, eerste lesweken", P(k.begin_pct), k.begin_weken], ["Aanwezig %, laatste weken", P(k.eind_pct), k.eind_weken], ["Verschil (procentpunt)", PT(k.delta), ""],
         ["Ongeoorloofd %, laatste weken", P(k.eind_ongeo), k.eind_weken], ["Ziek %, laatste weken", P(k.eind_ziek), k.eind_weken], ["Lesmomenten", k.lesmomenten, ""]] : []),
-      [], ["Week", "Maandag", "Periode", "Soort", "Lesmomenten", "Aanwezig %", "Ziek %", "Ongeoorloofd %", "Overig afwezig %"],
-      ...wk.map((w) => rij(w, [w.week, w.maandag, w.periode, w.soort, w.lesmomenten], [P(w.pct), P(w.ziek_pct), P(w.ongeo_pct), P(w.overig_pct)]))]]);
+      [], ["Week", "Maandag", "Periode", "Soort", "Lesmomenten", "Aanwezig %", "Ziek %", "Ongeoorloofd %", "Overig afwezig %", "Te laat %", "Geoorloofd %", "Uitgestuurd %"],
+      ...wk.map((w) => rij(w, [w.week, w.maandag, w.periode, w.soort, w.lesmomenten], [P(w.pct), P(w.ziek_pct), P(w.ongeo_pct), P(w.overig_pct), P(w.te_laat_pct), P(w.geo_pct), P(w.uit_pct)]))]]);
     bladen.push(["Signaleringen", [["Soort", "Signalering", "Toelichting"], ...sig.map((s) => [C.ERNST[s.ernst], s.titel, s.tekst])]]);
     bladen.push(["Klassen", [
       ["Klas", "Opleiding", "Aanwezig %", "Ongeoorloofd %", "Trend (procentpunt)"], ...kt.map((t) => rij(t, [t.klas, t.opleiding || ""], [P(t.pct), P(t.ongeo_pct), PT(t.trend)])),

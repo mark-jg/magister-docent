@@ -89,6 +89,11 @@ section.blad > h2.print-titel { display: none; }
 .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; }
 .sw.lijn { height: 3px; vertical-align: 3px; }
 .sw.streep { height: 0; border-top: 2px dashed var(--ref); vertical-align: 3px; background: none; }
+.lg-knop { all: unset; cursor: pointer; font: inherit; color: inherit; padding: 2px 9px 2px 7px; border: 1px solid var(--dt-line); border-radius: 999px; }
+.lg-knop:hover { border-color: var(--dt-muted); }
+.lg-knop:focus-visible { outline: 2px solid var(--dt-accent); outline-offset: 2px; }
+.lg-knop[aria-pressed="false"] { opacity: .6; text-decoration: line-through; }
+.lg-knop[aria-pressed="false"] .sw { background: none !important; box-shadow: inset 0 0 0 1.5px var(--dt-muted); }
 .grafiek { position: relative; }
 .grafiek-kop { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .grafiek-kop h3 { margin-bottom: 0; }
