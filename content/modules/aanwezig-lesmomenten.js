@@ -1,0 +1,258 @@
+/* Aanwezigheid per lesmoment: de rekenkant van drie tabbladen in de klas-export (aanwezigexport.js).
+ *
+ *   Per lesmoment (klas)        één rij per afspraak, opgeteld over de leerlingen (geen namen of stamnummers)
+ *   Per week en vak             daaruit opgeteld per week + vakcode + docent
+ *   Per leerling per lesmoment  één rij per leerling per afspraak (alleen voor eigen gebruik)
+ *
+ * Er wordt niets extra opgehaald: de rijen komen uit de lessen die vzStats al telde (S.lessen) en uit het rooster
+ * dat vzBron al ophaalde. Daardoor sluiten de tellingen aan op het tabblad "Per leerling"; controle() rekent dat
+ * na. Alles blijft in het geheugen tijdens de export. Geen DOM: dit bestand werkt ook in Node (tests). */
+var DtLesmomenten = (() => {
+  "use strict";
+  const DAG = ["zo", "ma", "di", "wo", "do", "vr", "za"];
+  const LABEL = { TL: "Te laat", ZK: "Ziek", AB_OK: "Absent geoorloofd", AB_NO: "Absent ongeoorloofd", UI: "Uitgestuurd", VR: "Vrijgesteld" };
+  const GEMIST = ["Ziek", "Absent geoorloofd", "Absent ongeoorloofd", "Uitgestuurd"];
+  const TELLERS = ["Aanwezig", "Te laat", "Ziek", "Absent geoorloofd", "Absent ongeoorloofd", "Uitgestuurd", "Geen registratie"];
+  /* Onder dit aandeel uitdrukkelijke aanwezig-registraties gaan we ervan uit dat Magister aanwezigheid niet als
+   * registratie levert; "geen registratie" is dan niet van "aanwezig" te onderscheiden (zie bouw). */
+  const MIN_AANWEZIG = 0.1;
+
+  const lijst = (v) => (Array.isArray(v) ? v : v == null || v === "" ? [] : [v]);
+  const veld = (x, sleutels) => {
+    if (x == null) return "";
+    if (typeof x !== "object") return String(x).trim();
+    for (const k of sleutels) { const v = x[k]; if (v != null && typeof v !== "object" && String(v).trim()) return String(v).trim(); }
+    return "";
+  };
+  const uniek = (a) => [...new Set(a.filter(Boolean))];
+  /* Ziet eruit als een roostercode: hoofdletters en cijfers aan elkaar (M1ENG, PROJ, SLBG). */
+  const isCode = (s) => /^[A-Z0-9][A-Z0-9_.-]{1,11}$/.test(s) && /[A-Z]/.test(s);
+  const tijd = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  /* Echte Excel-datum (dagnummer), los van de tijdzone van de computer. */
+  const datum = (d) => ({ t: "n", v: Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(1899, 11, 30)) / 864e5), z: "yyyy-mm-dd" });
+  const pct = (teller, noemer) => (noemer > 0 ? { t: "n", v: teller / noemer, z: "0%" } : "");
+  const week = (d) => {   // ISO 8601, zoals isoWeek in verzuiminzicht.js
+    const x = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+    const dag = x.getUTCDay() || 7; x.setUTCDate(x.getUTCDate() + 4 - dag);
+    const y = x.getUTCFullYear();
+    return { y, w: Math.ceil(((x - Date.UTC(y, 0, 1)) / 864e5 + 1) / 7) };
+  };
+  const maandag = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
+
+  /* De velden van een afspraak uit Magisters rooster. Magister levert namen op meer dan één manier (tekst, lijst
+   * of object); de eerste gevulde bron wint, net als in docentenVan. */
+  function velden(a) {
+    const codes = [], namen = [];
+    for (const v of lijst(a.vakken ?? a.vak)) {
+      let code = typeof v === "object" ? veld(v, ["code", "afkorting", "roostercode"]) : "";
+      const naam = typeof v === "object" ? veld(v, ["omschrijving", "naam", "volledigeNaam"]) : String(v).trim();
+      if (!code && isCode(naam)) code = naam;
+      codes.push(code); namen.push(naam || code);
+    }
+    let vakcode = uniek(codes).join("|");
+    if (!vakcode) {   // geen code bij het vak: de lesgroep ("MIP1A.M1ENG") of het begin van de omschrijving ("M1ENG - JAN - MIP1A")
+      const groep = lijst(a.lesgroepen ?? a.groepen ?? a.lesgroep).map((g) => veld(g, ["naam", "code", "omschrijving"])).map((g) => (g.includes(".") ? g.split(".").pop() : "")).filter(isCode);
+      const kop = String(a.omschrijving || "").split(/\s+[-–]\s+/)[0].trim();
+      vakcode = uniek(groep).join("|") || (isCode(kop) ? kop : "");
+    }
+    const vaknaam = uniek(namen).join(", ") || String(a.omschrijving || "").trim() || vakcode || "Onbekend";
+
+    const afk = [], vol = [];
+    const isDocent = (x) => { const t = String(x?.type ?? x?.rol ?? x?.soort ?? "").toLowerCase(); return !t || /docent|medewerker|leraar|personeel|staff|teacher/.test(t) || t === "2"; };
+    for (const bron of [a.docenten, a.medewerkers, a.leraren, lijst(a.deelnames || a.deelnemers).filter(isDocent)]) {
+      for (const x of lijst(bron)) {
+        if (!x) continue;
+        if (typeof x === "string") { const s = x.trim(); if (/\s/.test(s) || s.length > 8) { vol.push(s); afk.push(""); } else { afk.push(s); vol.push(""); } continue; }
+        const p = x.persoon || x.medewerker || x.docent || x;
+        const naam = veld(p, ["volledigeNaam", "weergavenaam", "naam", "displayName"]) || [p.voorletters || p.roepnaam, p.tussenvoegsel, p.achternaam].filter(Boolean).join(" ");
+        afk.push(veld(p, ["code", "afkorting", "docentcode", "roostercode"]) || veld(x, ["code", "afkorting"])); vol.push(naam);
+      }
+      if (afk.some(Boolean) || vol.some(Boolean)) break;
+    }
+    /* Ontbreekt de afkorting of de naam, dan vult de ander het gat: de kolom Docent moet te groeperen blijven. */
+    const docent = uniek(afk.map((c, i) => c || vol[i])).join("|"), docentnaam = uniek(vol.map((n, i) => n || afk[i])).join(", ");
+
+    const lokaal = uniek(lijst(a.lokalen ?? a.lokaal ?? a.locaties ?? a.locatie ?? a.lokatie).map((x) => veld(x, ["naam", "code", "omschrijving", "afkorting"]))).join("|");
+    const u = a.lesuur, u1 = a.lesuurVan ?? a.beginLesuur ?? a.lesuurBegin ?? u?.begin ?? u?.van, u2 = a.lesuurTotMet ?? a.lesuurTotEnMet ?? a.lesuurTM ?? a.eindLesuur ?? a.lesuurEind ?? u?.eind ?? u?.totMet;
+    const lesuur = u != null && typeof u !== "object" ? String(u) : u1 != null ? (u2 != null && String(u2) !== String(u1) ? `${u1}-${u2}` : String(u1)) : "";
+    const soort = [a.type, a.soort, a.afspraakType, a.infoType].filter((x) => typeof x === "string").join(" ").toLowerCase();
+    const type = /activiteit|excursie|evenement/.test(soort) ? "activiteit" : (a.onderwijstijd != null || codes.length ? "les" : "afspraak");
+    return { vakcode: vakcode || vaknaam, vaknaam, docent, docentnaam, lokaal, lesuur, type, zonderCode: !vakcode };
+  }
+
+  /* P1..P4 uit het voorvoegsel van de vakcode (M1ENG = P1); anders de eigen periode waarin de datum valt. */
+  function periodeVan(vakcode, dag, periodes) {
+    const m = /^M([1-4])/i.exec(vakcode || "");
+    if (m) return "P" + m[1];
+    const p = (periodes || []).find((x) => dag >= x.begin && dag <= x.einde);
+    if (!p) return "";
+    const n = /(?:^|\D)([1-4])(?:\D|$)/.exec(p.naam || "");
+    return n ? "P" + n[1] : String(p.naam || "");
+  }
+
+  /* bouw(leerlingen, { van, tot, patronen, periodes })
+   * leerlingen: [{ naam, stam, klas, S, rooster }] in de volgorde van de export; S = vzStats(...) of null.
+   * Geeft { rijen, lesmomenten, weken, info }. */
+  function bouw(leerlingen, { van, tot, patronen = [], periodes = [] } = {}) {
+    const pat = patronen.map((p) => String(p).trim().toLowerCase()).filter(Boolean);
+    const opAfspraak = (v) => pat.some((p) => v.vakcode.toLowerCase().includes(p) || v.vaknaam.toLowerCase().includes(p));
+    const rijen = [];
+    leerlingen.forEach((ll, i) => {
+      if (!ll.S) return;
+      const rooster = ll.rooster || [], opId = new Map(), opStart = new Map();
+      for (const a of rooster) { const b = new Date(a.start || a.begin); if (a.id != null) opId.set(String(a.id), a); if (!isNaN(b)) opStart.set(b.getTime(), a); }
+      const rij = (id, begin, einde, v, extra) => {
+        const wk = week(begin);
+        rijen.push({ ll: i, id: id ?? "", sleutel: id != null ? `#${id}` : `${begin.getTime()}|${v.vakcode}`, begin, einde, jaar: wk.y, week: wk.w, dag: DAG[begin.getDay()],
+          periode: periodeVan(v.vakcode, begin, periodes), ...v, opAfspraak: opAfspraak(v), vervallen: false, los: false, ...extra });
+      };
+      /* De lessen die vzStats telde: precies deze rijen vormen de cijfers op "Per leerling". */
+      for (const l of ll.S.lessen || []) {
+        const a = (l.id != null && opId.get(String(l.id))) || opStart.get(l.begin.getTime());
+        const v = a ? velden(a) : { vakcode: l.vak, vaknaam: l.vak, docent: "", docentnaam: l.docent || "", lokaal: "", lesuur: "", type: "les", zonderCode: true };
+        const reg = l.cat === "OK" ? (!l.regs ? "Geen registratie" : /^onbekend(, onbekend)*$/.test(l.regs) ? "Onbekend" : "Aanwezig") : (LABEL[l.cat] || "Onbekend");
+        rij(l.id, l.begin, l.einde, v, { registratie: reg, los: !a });
+      }
+      /* Vervallen lessen staan niet in S.lessen (ze tellen nergens mee); ze komen uit hetzelfde rooster. */
+      const metOnderwijstijd = rooster.some((a) => a && a.onderwijstijd != null);
+      for (const a of rooster) {
+        if (a._metRegistratie || !(a.status === 5 || a.isVervallen === true)) continue;
+        const b = new Date(a.start || a.begin), e = new Date(a.einde || a.eind);
+        if (isNaN(b) || isNaN(e) || (tot && e > tot) || (van && b < van)) continue;
+        if (metOnderwijstijd && a.onderwijstijd == null && !lijst(a.vakken ?? a.vak).length) continue;   // een vervallen gesprek of activiteit is geen les
+        rij(a.id, b, e, velden(a), { registratie: "", vervallen: true });
+      }
+    });
+
+    /* Levert Magister aanwezigheid niet als registratie, dan is vrijwel elke aanwezige les "geen registratie".
+     * Dat is dan geen signaal dat er niet verantwoord is: die lessen tellen als aanwezig, en de Toelichting zegt het. */
+    const actief = rijen.filter((r) => !r.vervallen);
+    const nAanwezig = actief.filter((r) => r.registratie === "Aanwezig").length, nGeen = actief.filter((r) => r.registratie === "Geen registratie").length;
+    const zonderAanwezig = nGeen > 0 && nAanwezig < MIN_AANWEZIG * (nAanwezig + nGeen);
+    if (zonderAanwezig) for (const r of actief) if (r.registratie === "Geen registratie") { r.registratie = "Aanwezig"; r.aangenomen = true; }
+
+    /* Per lesmoment */
+    const groepen = new Map();
+    for (const r of rijen) {
+      let g = groepen.get(r.sleutel);
+      if (!g) { g = { ...r, klassen: new Set(), n: 0, vrij: 0, tel: Object.fromEntries(TELLERS.map((t) => [t, 0])) }; delete g.ll; delete g.registratie; groepen.set(r.sleutel, g); }
+      for (const k of String(leerlingen[r.ll].klas || "").split(/\s*[,|]\s*/)) if (k) g.klassen.add(k);
+      g.n++;
+      if (r.vervallen) continue;
+      if (r.registratie === "Vrijgesteld") g.vrij++;
+      else if (r.registratie === "Te laat") { g.tel["Aanwezig"]++; g.tel["Te laat"]++; }
+      else if (r.registratie === "Onbekend") g.tel["Aanwezig"]++;   // telt in "Per leerling" ook als aanwezig
+      else g.tel[r.registratie]++;
+    }
+    const lesmomenten = [...groepen.values()].map((g) => ({ ...g, klas: [...g.klassen].sort((a, b) => a.localeCompare(b, "nl", { numeric: true })).join("|"), telt: g.n - g.vrij }))
+      .sort((a, b) => a.begin - b.begin || a.vakcode.localeCompare(b.vakcode, "nl") || String(a.id).localeCompare(String(b.id)));
+
+    /* Per week en vak: alleen lessen die doorgaan en niet op afspraak zijn */
+    const wk = new Map();
+    for (const m of lesmomenten) {
+      if (m.vervallen || m.opAfspraak) continue;
+      const k = `${m.jaar}-${m.week}|${m.vakcode}|${m.docent}`;
+      let g = wk.get(k);
+      if (!g) { g = { jaar: m.jaar, week: m.week, maandag: maandag(m.begin), periode: m.periode, vakcode: m.vakcode, vaknaam: m.vaknaam, docent: m.docent, docentnaam: m.docentnaam, lesmomenten: 0, telt: 0, tel: Object.fromEntries(TELLERS.map((t) => [t, 0])) }; wk.set(k, g); }
+      g.lesmomenten++; g.telt += m.telt; if (!g.periode) g.periode = m.periode;
+      for (const t of TELLERS) g.tel[t] += m.tel[t];
+    }
+    const weken = [...wk.values()].sort((a, b) => a.maandag - b.maandag || a.vakcode.localeCompare(b.vakcode, "nl") || a.docent.localeCompare(b.docent, "nl"));
+
+    const door = lesmomenten.filter((m) => !m.vervallen);
+    const info = {
+      lesmomenten: lesmomenten.length, vervallen: lesmomenten.length - door.length, opAfspraak: door.filter((m) => m.opAfspraak).length,
+      perLesmoment: door.length ? Math.round(10 * door.reduce((s, m) => s + m.n, 0) / door.length) / 10 : 0,
+      zonderAanwezig, geenRegistratie: zonderAanwezig ? 0 : nGeen, nietInRooster: actief.filter((r) => r.los).length,
+      zonderCode: door.filter((m) => m.zonderCode).length, zonderDocent: door.filter((m) => !m.docent).length, zonderLokaal: door.filter((m) => !m.lokaal).length, zonderLesuur: door.filter((m) => !m.lesuur).length,
+      opAfspraakVakken: uniek(door.filter((m) => m.opAfspraak).map((m) => m.vakcode)).sort(),
+    };
+    return { rijen, lesmomenten, weken, info };
+  }
+
+  /* Controle: tel de lesmomentrijen per leerling op en vergelijk ze met de cijfers van "Per leerling".
+   * cijfers(S.totaal) is de rij zoals die in dat tabblad staat: [lessen in rooster, tellen mee, aanwezig,
+   * te laat, gemist, ziek, absent geoorloofd, absent ongeoorloofd, uitgestuurd, vrijgesteld, %].
+   * Geeft { ok, verschillen: [{ kolom, leerlingen, totaal }] }, zonder namen. */
+  function controle(rijen, leerlingen, cijfers) {
+    const KOLOMMEN = [["Lessen (tellen mee)", 1], ["Aanwezig", 2], ["Gemist", 4], ["Ziek", 5], ["Vrijgesteld", 9]];
+    const som = leerlingen.map(() => ({ "Lessen (tellen mee)": 0, Aanwezig: 0, Gemist: 0, Ziek: 0, Vrijgesteld: 0 }));
+    for (const r of rijen) {
+      if (r.vervallen) continue;
+      const s = som[r.ll];
+      if (r.registratie === "Vrijgesteld") { s.Vrijgesteld++; continue; }
+      s["Lessen (tellen mee)"]++;
+      if (GEMIST.includes(r.registratie)) { s.Gemist++; if (r.registratie === "Ziek") s.Ziek++; } else s.Aanwezig++;
+    }
+    const verschillen = [];
+    for (const [kolom, i] of KOLOMMEN) {
+      let n = 0, totaal = 0;
+      leerlingen.forEach((ll, j) => {
+        if (!ll.S) return;
+        const d = som[j][kolom] - (Number(cijfers(ll.S.totaal)[i]) || 0);
+        if (d) { n++; totaal += d; }
+      });
+      if (n) verschillen.push({ kolom, leerlingen: n, totaal });
+    }
+    return { ok: !verschillen.length, verschillen };
+  }
+
+  /* ---------- tabbladen: rijen voor XLSX.utils.aoa_to_sheet, met de kolombreedtes ---------- */
+  const KOP_LESMOMENT = ["Afspraak-ID", "Klas", "Datum", "Week", "Dag", "Begin", "Eind", "Lesuur", "Periode", "Vakcode", "Vaknaam", "Docent", "Docentnaam", "Lokaal", "Type", "Status les", "Op afspraak",
+    "Ingeroosterd", "Vrijgesteld", "Telt mee", "Aanwezig", "Te laat", "Ziek", "Absent geoorloofd", "Absent ongeoorloofd", "Uitgestuurd", "Geen registratie", "Aanwezig %"];
+  const KOP_WEEK = ["Week", "Eerste lesdag", "Periode", "Vakcode", "Vaknaam", "Docent", "Docentnaam", "Lesmomenten", "Telt mee", "Aanwezig", "Te laat", "Ziek", "Absent geoorloofd", "Absent ongeoorloofd", "Uitgestuurd", "Geen registratie", "Aanwezig %"];
+  const KOP_LEERLING = ["Leerling", "Stamnummer", "Klas", "Afspraak-ID", "Datum", "Week", "Dag", "Begin", "Eind", "Periode", "Vakcode", "Vaknaam", "Docent", "Status les", "Op afspraak", "Registratie"];
+  const status = (r) => (r.vervallen ? "Vervallen" : "Gaat door"), janee = (b) => (b ? "ja" : "nee");
+
+  function bladLesmoment(lesmomenten) {
+    return { breedtes: [12, 12, 11, 6, 5, 7, 7, 7, 8, 11, 28, 10, 26, 10, 10, 11, 11, 12, 11, 9, 9, 8, 6, 11, 12, 11, 11, 11],
+      rijen: [KOP_LESMOMENT, ...lesmomenten.map((m) => [m.id, m.klas, datum(m.begin), m.week, m.dag, tijd(m.begin), tijd(m.einde), m.lesuur, m.periode, m.vakcode, m.vaknaam, m.docent, m.docentnaam, m.lokaal, m.type, status(m), janee(m.opAfspraak),
+        m.n, m.vrij, m.telt, ...TELLERS.map((t) => m.tel[t]), m.vervallen ? "" : pct(m.tel["Aanwezig"], m.telt - m.tel["Geen registratie"])])] };
+  }
+  function bladWeek(weken) {
+    return { breedtes: [6, 13, 8, 11, 28, 10, 26, 12, 9, 9, 8, 6, 11, 12, 11, 11, 11],
+      rijen: [KOP_WEEK, ...weken.map((g) => [g.week, datum(g.maandag), g.periode, g.vakcode, g.vaknaam, g.docent, g.docentnaam, g.lesmomenten, g.telt, ...TELLERS.map((t) => g.tel[t]), pct(g.tel["Aanwezig"], g.telt - g.tel["Geen registratie"])])] };
+  }
+  /* pseudoniem: naam wordt L01, L02, … in de volgorde van de export (alfabetisch); het stamnummer blijft leeg. */
+  function bladLeerling(rijen, leerlingen, pseudoniem) {
+    const cijfers = Math.max(2, String(leerlingen.length).length);
+    const wie = (i) => (pseudoniem ? ["L" + String(i + 1).padStart(cijfers, "0"), ""] : [leerlingen[i].naam, leerlingen[i].stam ?? ""]);
+    const op = rijen.slice().sort((a, b) => a.ll - b.ll || a.begin - b.begin);
+    return { breedtes: [pseudoniem ? 10 : 28, 11, 9, 12, 11, 6, 5, 7, 7, 8, 11, 28, 10, 11, 11, 20],
+      rijen: [KOP_LEERLING, ...op.map((r) => [...wie(r.ll), leerlingen[r.ll].klas || "", r.id, datum(r.begin), r.week, r.dag, tijd(r.begin), tijd(r.einde), r.periode, r.vakcode, r.vaknaam, r.docent, status(r), janee(r.opAfspraak), r.vervallen ? "" : r.registratie])] };
+  }
+
+  /* Regels voor het tabblad Toelichting. */
+  function toelichting({ info, check, patronen, bladen }) {
+    const uit = [[""], ["Nieuwe tabbladen", "Per lesmoment: dezelfde lessen en registraties als de tabbladen hierboven, niet opnieuw opgehaald."]];
+    if (bladen.lesmoment) uit.push(["Per lesmoment (klas)", "Eén rij per afspraak uit het rooster van de geselecteerde leerlingen, opgeteld over die leerlingen. Bevat geen namen of stamnummers van leerlingen."]);
+    if (bladen.week) uit.push(["Per week en vak", "Opgeteld uit Per lesmoment (klas) per week, vakcode en docent. Alleen lessen met Status les = Gaat door en Op afspraak = nee."]);
+    if (bladen.leerling) uit.push(["Per leerling per lesmoment", `Eén rij per leerling per afspraak. Alleen voor eigen gebruik, niet om te delen.${bladen.pseudoniem ? " Namen zijn vervangen door L01, L02, … (alfabetisch binnen deze export; de nummering wordt nergens bewaard)." : " Bevat namen en stamnummers."}`]);
+    uit.push(
+      ["Ingeroosterd", "Aantal geselecteerde leerlingen met deze afspraak in hun rooster."],
+      ["Telt mee", "Ingeroosterd min Vrijgesteld. Telt mee = Aanwezig + Ziek + Absent geoorloofd + Absent ongeoorloofd + Uitgestuurd + Geen registratie."],
+      ["Aanwezig / Te laat", "Aanwezig is inclusief te laat; Te laat is een deel van Aanwezig."],
+      ["Geen registratie", info.zonderAanwezig
+        ? "Niet te bepalen: Magister leverde (vrijwel) geen aanwezig-registraties, dus een les zonder registratie is niet te onderscheiden van aanwezig. Die lessen tellen als Aanwezig en deze kolom is 0."
+        : "Leerlingen zonder registratie bij de les (aanwezigheid niet verantwoord). In 'Per leerling' tellen deze lessen als aanwezig; hier staan ze apart."],
+      ["Aanwezig %", "Aanwezig / (Telt mee − Geen registratie); leeg als de noemer 0 is en bij vervallen lessen."],
+      ["Periode", "P1 t/m P4 uit het voorvoegsel van de vakcode (M1 = P1, M2 = P2, …). Zonder voorvoegsel: de eigen periode (zijkolom › Meer › Periodes) waarin de datum valt, anders leeg."],
+      ["Vakcode / Vaknaam", "Roostercode en omschrijving uit Magister. Geeft Magister bij een les geen code, dan staat de vaknaam ook in Vakcode."],
+      ["Status les", "Gaat door of Vervallen. Een vervallen les telt nergens mee: alleen Ingeroosterd is gevuld. Vervallen lessen staan er alleen in als Magister ze in het rooster meelevert."],
+      ["Op afspraak", `ja als de vakcode of vaknaam een van deze patronen bevat (hoofdletters maken niet uit): ${patronen.length ? patronen.join(", ") : "(geen patronen ingesteld)"}. In te stellen in het venster van de export.`],
+      ["Op afspraak gemarkeerd", info.opAfspraakVakken.length ? `${info.opAfspraak} lesmomenten, vakken: ${info.opAfspraakVakken.join(", ")}` : "geen lesmomenten"],
+      ["Lesmomenten", `${info.lesmomenten} in totaal, waarvan ${info.vervallen} vervallen; gemiddeld ${String(info.perLesmoment).replace(".", ",")} leerlingen per lesmoment.`],
+    );
+    const leeg = [["vakcode", info.zonderCode], ["docent", info.zonderDocent], ["lokaal", info.zonderLokaal], ["lesuur", info.zonderLesuur]].filter((x) => x[1]);
+    if (leeg.length) uit.push(["Niet door Magister geleverd", leeg.map(([n, a]) => `${n} bij ${a} lesmomenten`).join("; ") + "."]);
+    if (info.nietInRooster) uit.push(["Niet in rooster", `${info.nietInRooster} registraties bij een les die niet (meer) in het rooster van de leerling staat; die staan er als eigen lesmoment in.`]);
+    if (check.ok) uit.push(["Controle", "Controle: lesmomenten sluiten aan op Per leerling"]);
+    else {
+      uit.push(["Controle", "LET OP: de lesmomenten sluiten niet aan op Per leerling. Verschil per kolom (lesmomenten min Per leerling):"]);
+      for (const v of check.verschillen) uit.push([`Verschil ${v.kolom}`, `${v.leerlingen} leerling${v.leerlingen === 1 ? "" : "en"} met een verschil; totaal verschil ${v.totaal > 0 ? "+" : ""}${v.totaal}`]);
+    }
+    return uit;
+  }
+
+  return { velden, periodeVan, bouw, controle, bladLesmoment, bladWeek, bladLeerling, toelichting, KOP_LESMOMENT, KOP_WEEK, KOP_LEERLING };
+})();

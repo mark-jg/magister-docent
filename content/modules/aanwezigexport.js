@@ -6,7 +6,9 @@
  *
  * Per klas (knop in de werkbalk boven de leerlinglijst van een les, of Acties in het zijpaneel):
  *   alle leerlingen van de les met hun aanwezigheid over een gekozen periode, een tabblad met het
- *   percentage per vak per leerling, en desgewenst het verschil met vorig schooljaar.
+ *   percentage per vak per leerling, en desgewenst het verschil met vorig schooljaar. Daarnaast (in te
+ *   stellen in het venster) de aanwezigheid per lesmoment en per week en vak, zonder namen, en een
+ *   tabblad per leerling per lesmoment (aanwezig-lesmomenten.js).
  *
  * De cijfers komen uit dezelfde berekening als het tabblad Inzicht (vzStats in verzuiminzicht.js):
  * afwezig = absent, ziek of uitgestuurd; te laat telt als aanwezig; vrijstelling telt niet mee.
@@ -200,7 +202,15 @@ DT.register({
     return { lln, titel };
   },
 
-  /* Venster: periode kiezen, eventueel vergelijken met vorig jaar, daarna voortgang. */
+  /* Instellingen van de tabbladen per lesmoment (chrome.storage.sync, zoals de andere instellingen). */
+  instellingen(DT) {
+    const s = DT.settings?.aanwezigexport || {}, d = (globalThis.DT_DEFAULTS || {}).aanwezigexport || {};
+    const b = (k) => (typeof s[k] === "boolean" ? s[k] : d[k] !== false);
+    return { bladLesmoment: b("bladLesmoment"), bladWeek: b("bladWeek"), bladLeerling: typeof s.bladLeerling === "boolean" ? s.bladLeerling : false, pseudoniem: b("pseudoniem"),
+      opAfspraak: (Array.isArray(s.opAfspraak) ? s.opAfspraak : d.opAfspraak || []).map((x) => String(x).trim()).filter(Boolean) };
+  },
+
+  /* Venster: periode kiezen, eventueel vergelijken met vorig jaar, instellingen, daarna voortgang. */
   async klas(DT, bron = null) {
     if (this._dlg) return;
     const res = bron || await this.klasLeerlingen(DT);
@@ -211,6 +221,31 @@ DT.register({
     const nu = (DT.periodes?.() || []).find((p) => new Date() >= p.begin && new Date() <= p.einde);
     if (nu) sel.value = "p:" + nu.id;
     const vgl = DT.el("input", { type: "checkbox", id: "dt-xk-vgl" });
+    /* Instellingen: welke tabbladen per lesmoment, pseudoniemen en welke vakken "op afspraak" zijn. */
+    const inst = this.instellingen(DT);
+    const vink = (id, aan) => { const i = DT.el("input", { type: "checkbox", id }); i.checked = aan; return i; };
+    const tLes = vink("dt-xk-t1", inst.bladLesmoment), tWeek = vink("dt-xk-t2", inst.bladWeek), tLl = vink("dt-xk-t3", inst.bladLeerling), pseudo = vink("dt-xk-ps", inst.pseudoniem);
+    const pat = DT.el("textarea", { class: "dt-input dt-xk-pat", id: "dt-xk-pat", rows: "3", spellcheck: "false", "aria-describedby": "dt-xk-pat-uitleg" });
+    pat.value = inst.opAfspraak.join("\n");
+    const gekozen = () => ({ bladLesmoment: tLes.checked, bladWeek: tWeek.checked, bladLeerling: tLl.checked, pseudoniem: pseudo.checked,
+      opAfspraak: [...new Set(pat.value.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean))] });
+    const bewaar = () => DT.saveSettings({ aanwezigexport: gekozen() });
+    for (const i of [tLes, tWeek, tLl, pseudo, pat]) i.addEventListener("change", bewaar);
+    const vakje = (i, tekst) => DT.el("label", { class: "dt-xk-check", for: i.id }, [i, DT.el("span", { text: tekst })]);
+    const opties = DT.el("details", { class: "dt-xk-inst" }, [
+      DT.el("summary", { text: "Instellingen: tabbladen per lesmoment" }),
+      DT.el("div", { class: "dt-xk-inst-in" }, [
+        DT.el("div", { class: "dt-xk-kop", text: "Tabbladen" }),
+        vakje(tLes, "Per lesmoment (klas): één rij per les, zonder namen"),
+        vakje(tWeek, "Per week en vak: opgeteld per week, vak en docent, zonder namen"),
+        vakje(tLl, "Per leerling per lesmoment: alleen voor eigen gebruik"),
+        vakje(pseudo, "Leerlingen pseudonimiseren (L01, L02, …) in Per leerling per lesmoment"),
+        DT.el("label", { class: "dt-xk-kop", for: "dt-xk-pat", text: "Vakken op afspraak" }),
+        DT.el("p", { class: "dt-xk-hint", id: "dt-xk-pat-uitleg", text: "Eén patroon per regel. Een les telt als \"Op afspraak = ja\" als de vakcode of vaknaam het patroon bevat (hoofdletters maken niet uit). Die lessen staan wel in Per lesmoment, maar niet in Per week en vak." }),
+        pat,
+      ]),
+    ]);
+    const slot = (uit) => { for (const i of [sel, vgl, tLes, tWeek, tLl, pseudo, pat]) i.disabled = uit; };
     const status = DT.el("div", { class: "dt-xk-status", "aria-live": "polite" });
     const balk = DT.el("div", { class: "dt-xk-bar" }, DT.el("i"));
     const start = DT.el("button", { class: "dt-btn dt-btn-primary", text: "Exporteren" });
@@ -222,17 +257,17 @@ DT.register({
     dlg.addEventListener("click", (e) => { if (e.target === dlg && !bezig) sluit(); });
     document.addEventListener("keydown", esc, true);
     start.addEventListener("click", async () => {
-      if (bezig) return; bezig = true; start.disabled = true; sel.disabled = true; vgl.disabled = true;
+      if (bezig) return; bezig = true; start.disabled = true; slot(true);
       const k = keuzes.find((x) => x.key === sel.value);
       try {
         await this.klasBestand(DT, res, k, vgl.checked, (i, n, wie) => {
           if (afbreken) throw new Error("afgebroken");
           balk.firstChild.style.width = `${Math.round(100 * i / n)}%`;
           status.textContent = i < n ? `Leerling ${i + 1} van ${n}: ${wie}` : "Excel-bestand maken…";
-        });
+        }, gekozen());
         sluit();
       } catch (e) {
-        if (String(e.message) !== "afgebroken") { status.textContent = `Er ging iets mis: ${e.message || e}`; bezig = false; start.disabled = false; sel.disabled = false; vgl.disabled = false; }
+        if (String(e.message) !== "afgebroken") { status.textContent = `Er ging iets mis: ${e.message || e}`; bezig = false; start.disabled = false; slot(false); }
       }
     });
     dlg.append(DT.el("div", { class: "dt-xk-card" }, [
@@ -240,6 +275,7 @@ DT.register({
       DT.el("p", { class: "dt-xk-sub", text: `${res.lln.length} leerlingen${res.titel ? ` · ${res.titel}` : ""}` }),
       DT.el("label", { class: "dt-xk-field" }, [DT.el("span", { text: "Periode" }), sel]),
       DT.el("label", { class: "dt-xk-check", for: "dt-xk-vgl" }, [vgl, DT.el("span", { text: "Ook vergelijken met vorig schooljaar (tot dezelfde datum)" })]),
+      opties,
       DT.el("p", { class: "dt-xk-hint", text: "Per leerling worden de registraties en het rooster opgehaald; dat duurt ongeveer een seconde per leerling." }),
       balk, status,
       DT.el("div", { class: "dt-row dt-xk-knoppen" }, [stop, start])
@@ -356,7 +392,7 @@ DT.register({
     document.head.append(st);
   },
 
-  async klasBestand(DT, { lln, titel }, periode, vergelijk, voortgang) {
+  async klasBestand(DT, { lln, titel }, periode, vergelijk, voortgang, inst = this.instellingen(DT)) {
     const now = new Date();
     /* Magister begrenst het aantal aanvragen (429 = te veel tegelijk). Daarom na elkaar, met een
      * korte pauze, en bij 429/503 wachten en opnieuw proberen (steeds langer). */
@@ -382,7 +418,7 @@ DT.register({
           const vS = v.regs && v.rooster && v.rooster.length ? vzStats(v.regs, v.rooster, vVan, vTot) : null;
           V = { nu: nuS?.totaal, vorig: vS?.totaal };
         }
-        uit.push({ l, S, V, status: d.status });
+        uit.push({ l, S, V, status: d.status, rooster: d.rooster });
         i++; voortgang(i, lln.length, l.naam);
       }
     };
@@ -416,6 +452,18 @@ DT.register({
     const blad3 = this.blad([["Leerling", ...vakken.flatMap((v) => [`${v}: gemist`, `${v}: ziek`])], ...uit.map(({ l, S }) => [l.naam, ...vakken.flatMap((v) => { const g = S?.vakken.find((x) => x.label === v); return g ? [g.afwezig, g.ziek] : ["", ""]; })])],
       [28, ...vakken.flatMap(() => [12, 10])]);
 
+    /* Per lesmoment, per week en vak, per leerling per lesmoment: uit dezelfde lessen en hetzelfde rooster
+     * (alleen in het geheugen). De controle met "Per leerling" loopt altijd, ook als de tabbladen uit staan. */
+    const leerlingen = uit.map(({ l, S, rooster }) => ({ naam: l.naam, stam: l.stam, klas: l.klas, S, rooster }));
+    const lm = DtLesmomenten.bouw(leerlingen, { van: periode.van, tot: periode.tot, patronen: inst.opAfspraak, periodes: DT.periodes?.() || [] });
+    const check = DtLesmomenten.controle(lm.rijen, leerlingen, (t) => this.cijfers(t));
+    const extraBladen = [];
+    const voegToe = (titelBlad, b) => extraBladen.push([titelBlad, this.blad(b.rijen, b.breedtes)]);
+    if (inst.bladLesmoment) voegToe("Per lesmoment (klas)", DtLesmomenten.bladLesmoment(lm.lesmomenten));
+    if (inst.bladWeek) voegToe("Per week en vak", DtLesmomenten.bladWeek(lm.weken));
+    if (inst.bladLeerling) voegToe("Per leerling per lesmoment", DtLesmomenten.bladLeerling(lm.rijen, leerlingen, inst.pseudoniem));
+    const uitleg = DtLesmomenten.toelichting({ info: lm.info, check, patronen: inst.opAfspraak, bladen: { lesmoment: inst.bladLesmoment, week: inst.bladWeek, leerling: inst.bladLeerling, pseudoniem: inst.pseudoniem } });
+
     const per = periode.kort || periode.naam.replace(/[()]/g, "");
     const naamBestand = titel && /^Selectie/.test(titel) ? `Aanwezigheid ${lln.length} leerlingen ${per}` : `Aanwezigheid klas ${titel ? titel.replace(/^\S+\s+\S+\s+\S+\s+/, "") + " " : ""}${per}`;
     const n1 = rijen.length + 1;
@@ -423,8 +471,14 @@ DT.register({
       ["Per leerling", blad1],
       ["Aanwezig per vak", blad2],
       ["Gemist en ziek per vak", blad3],
-      ["Toelichting", this.blad(this.toelichting([["Klas", titel || ""], ["Periode", periode.naam], ["Van", periode.van.toLocaleDateString("nl-NL")], ["Tot en met", periode.tot.toLocaleDateString("nl-NL")], ["Gemiddelde per leerling", "Gemiddelde van de percentages; 'Klas totaal' telt alle lessen bij elkaar op."], ...(vergelijk ? [["Verschil", "Dit schooljaar tot vandaag min vorig schooljaar tot dezelfde datum, in procentpunten."]] : [])]), [24, 80], { filter: false })],
+      ...extraBladen,
+      ["Toelichting", this.blad(this.toelichting([["Klas", titel || ""], ["Periode", periode.naam], ["Van", periode.van.toLocaleDateString("nl-NL")], ["Tot en met", periode.tot.toLocaleDateString("nl-NL")], ["Gemiddelde per leerling", "Gemiddelde van de percentages; 'Klas totaal' telt alle lessen bij elkaar op."], ...(vergelijk ? [["Verschil", "Dit schooljaar tot vandaag min vorig schooljaar tot dezelfde datum, in procentpunten."]] : []), ...uitleg]), [26, 100], { filter: false })],
     ], { "Per leerling": { kleurschaal: [`N2:N${n1}`], balken: [`H2:H${n1}`, `K2:K${n1}`], balkenBlauw: [`G2:G${n1}`],
       grafieken: [{ type: "bar", titel: "Aanwezig % per leerling", cat: `A2:A${n1}`, reeksen: [{ naam: "Aanwezig %", val: `N2:N${n1}` }], pct: true, van: [kop.length + 1, 0], tot: [kop.length + 10, Math.max(18, Math.min(60, n1 + 4))] }] } });
+    if (!check.ok) {
+      console.warn("[Docent Tools] controle lesmomenten", check.verschillen);
+      DT.toast(`Let op: de lesmomenten sluiten niet aan op "Per leerling" (${check.verschillen.map((v) => `${v.kolom}: ${v.totaal > 0 ? "+" : ""}${v.totaal}`).join(", ")}). Het bestand is wel gemaakt; zie het tabblad Toelichting.`, "err", 12000);
+    }
+    return { check, info: lm.info };
   },
 });

@@ -16,6 +16,7 @@ const GEDEELD = {
   DTForms: "writable",                    // modules/magisterforms.js
   PvaDocx: "writable",                    // modules/pva-docx.js
   XlsxVisueel: "writable",                // modules/xlsx-visueel.js
+  DtLesmomenten: "writable",              // modules/aanwezig-lesmomenten.js
   vzStats: "writable", vzLosseLessen: "writable", vzBron: "writable", docentenVan: "writable", isoWeek: "writable",   // modules/verzuiminzicht.js
   openLeerling: "writable", klasOf: "writable", jarigList: "writable", jarigCardHtml: "writable",   // modules/jarig.js
   dtWeekNummer: "writable",               // sidepanel/paneel.js

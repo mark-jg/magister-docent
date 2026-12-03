@@ -217,6 +217,12 @@ html.dt-dark .dt-jarig-row { border-bottom-color: #2b313b; } html.dt-dark .dt-ja
 .dt-xk-field .dt-input { height: 36px; color-scheme: light dark; }
 .dt-xk-check { display: flex; align-items: center; gap: 8px; font: 13px/1.35 var(--dt-font); cursor: pointer; }
 .dt-xk-hint { margin: 0; color: var(--dt-muted); font: 12px/1.4 var(--dt-font); }
+.dt-xk-inst { border: 1px solid var(--dt-line); border-radius: 12px; padding: 8px 12px; }
+.dt-xk-inst > summary { cursor: pointer; font: 600 13px/1.35 var(--dt-font); }
+.dt-xk-inst-in { display: flex; flex-direction: column; gap: 8px; padding: 10px 0 4px; }
+.dt-xk-kop { font: 600 12px var(--dt-font); color: var(--dt-muted); margin-top: 4px; }
+.dt-xk-inst textarea.dt-xk-pat { height: auto; min-height: 66px; padding: 8px 10px; resize: vertical; font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.dt-xk-card { max-height: calc(100vh - 32px); overflow: auto; }
 .dt-xk-bar { height: 6px; border-radius: 999px; background: color-mix(in srgb, var(--dt-fg) 10%, transparent); overflow: hidden; }
 .dt-xk-bar i { display: block; height: 100%; width: 0; background: #34C759; border-radius: inherit; transition: width .25s; }
 .dt-xk-status { min-height: 16px; color: var(--dt-muted); font: 12px/1.35 var(--dt-font); }

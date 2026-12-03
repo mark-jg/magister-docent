@@ -19,7 +19,9 @@ globalThis.DT_DEFAULTS = {
   verzuiminzicht: { enabled: true },
   /* Eigen periodes (bijv. onderwijsperiodes): { id, naam, begin: "JJJJ-MM-DD", einde: "JJJJ-MM-DD" } */
   periodes: { enabled: true, lijst: [] },
-  aanwezigexport: { enabled: true },
+  /* Klas-export: tabbladen per lesmoment (bladLeerling bevat leerlingen en staat standaard uit), pseudoniemen in
+   * dat tabblad, en de patronen (in vakcode of vaknaam, hoofdletterongevoelig) voor lessen "op afspraak". */
+  aanwezigexport: { enabled: true, bladLesmoment: true, bladWeek: true, bladLeerling: false, pseudoniem: true, opAfspraak: ["SLBG", "RECOVERY", "Recovery"] },
   /* Lesregistraties: aanwezigheid van klassen per vak/docent over een periode (zijpaneel › Acties). */
   lesreg: { enabled: true },
   /* zonderGeoorloofd: ziek en geoorloofd afwezig tellen niet mee in de ranglijst (knop op het leaderboard). */
