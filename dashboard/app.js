@@ -1,0 +1,428 @@
+/* Aanwezigheidsdashboard: de pagina zelf, als subpagina van Aanwezigheid binnen Magister (zoals Lesregistraties en
+ * de Te laat-balie). De kop met kruimelpad, de tabbladen, de kaarten en de knoppen zijn Magisters eigen onderdelen
+ * (dna-page-header, dna-tabs, dna-card, dna-button); de inhoud staat in een shadow root met de stijl uit stijl.js.
+ * Dit bestand houdt bij welke klassen geladen zijn, welke filters en welk tabblad actief zijn, en tekent de kop, de
+ * filterbalk en het gekozen tabblad. De tabbladen staan in views/*.js en melden zich aan met
+ * Dash.view({ id, titel, teken(sectie, Dash) }); de berekeningen staan in calc.js, het samenvoegen en bewaren in
+ * data.js. content/modules/aanwezigdash.js opent en sluit de pagina en haalt de gegevens uit Magister.
+ *
+ * De geladen klassen staan in het geheugen van dit Magister-tabblad: ze blijven staan als je naar een andere pagina
+ * van Magister gaat en terugkomt, en zijn weg na herladen of sluiten (tenzij "Lokaal bewaren" aan staat). */
+var Dash = (() => {
+  "use strict";
+  const C = DashCalc, U = DashUI, h = U.h;
+  const NAMEN = { opleiding: "Alle opleidingen", klas: "Alle klassen", periode: "Alle periodes", docent: "Alle docenten", vak: "Alle vakken" };
+  const periodeNaam = (v) => (/^P\d$/.test(v) ? "Periode " + v.slice(1) : v);
+  const $ = (id) => (Dash.wortel ? Dash.wortel.getElementById(id) : null);
+  const ROUTE = "aanwezigdash";
+
+  const D0 = { klassen: [], studenten: [], studentRijen: [], lesmomenten: [], vervallen: [], controles: [] };
+  const Dash = {
+    views: [], pakketten: new Map(), D: D0, p: C.leeg(), actief: "overzicht", inst: { ...DashOpslag.STANDAARD }, bewaard: new Map(), student: null, _memo: new Map(),
+    pagina: null, wortel: null,   // de pagina in Magister (section#dt-adp) en de shadow root met de inhoud
+    view(def) { this.views.push(def); },
+
+    /* Berekeningen, één keer per stand van gegevens en filters. */
+    reken(naam, f) { if (!this._memo.has(naam)) this._memo.set(naam, f()); return this._memo.get(naam); },
+    get calc() {
+      const D = this.D, p = this.p, r = (n, f) => this.reken(n, f), me = this.calc_ || (this.calc_ = {});
+      return Object.assign(me, {
+        opties: () => r("opties", () => C.opties(D.lesmomenten)),
+        weken: () => r("weken", () => C.weken(D.lesmomenten, p)),
+        kpi: () => r("kpi", () => C.kpi(me.weken())),
+        klasweek: () => r("klasweek", () => C.klasweek(D.lesmomenten, p)),
+        klastotaal: () => r("klastotaal", () => C.klastotaal(me.klasweek(), D.klassen)),
+        rijweek: () => r("rijweek", () => C.rijweek(D.lesmomenten, p)),
+        rijen: () => r("rijen", () => C.rijen(me.rijweek())),
+        vakklas: () => r("vakklas", () => C.vakklas(D.lesmomenten, p)),
+        klaslessen: () => r("klaslessen", () => C.klaslessen(D.lesmomenten, p, D.vervallen)),
+        slots: () => r("slots", () => C.slots(D.lesmomenten, p)),
+        eigentrend: () => r("eigentrend", () => C.eigentrend(D.lesmomenten, p)),
+        overgangen: () => r("overgangen", () => C.overgangen(D.lesmomenten, p)),
+        dagparen: () => r("dagparen", () => C.dagparen(D.lesmomenten, p)),
+        samenGemist: () => r("samenGemist", () => C.samenGemist(D.studentRijen, p)),
+        signalen: () => r("signalen", () => C.signalen(me.klasweek(), me.eigentrend(), me.overgangen(), me.dagparen(), p)),
+        studenten: () => r("studenten", () => C.studenten(D.studentRijen, p)),
+        /* Per student de rijen in het filter, alle rijen (voor de uren) en de signaleringen. */
+        perStudent: () => r("perStudent", () => {
+          const basis = new Map(C.groepen(C.studentBasis(D.studentRijen, p), (x) => x.sid)), alles = new Map(C.groepen(C.studentAlles(D.studentRijen, p), (x) => x.sid));
+          return new Map([...basis.keys()].map((sid) => [sid, { rijen: basis.get(sid), alle: alles.get(sid) || [], signalen: C.studentSignalen(basis.get(sid), alles.get(sid) || []) }]));
+        }),
+      });
+    },
+
+    naam(sid) { const s = this.D.studenten.find((x) => x.sid === sid); return s ? s.naam : "Onbekend"; },
+
+    /* ---------- gegevens ---------- */
+    async herbouw() {
+      this.D = this.pakketten.size ? DashData.bouw([...this.pakketten.values()]) : D0;
+      this._memo.clear();
+      if (this.student && !this.D.studenten.some((s) => s.sid === this.student)) this.student = null;
+      const o = this.calc.opties(), heeft = (soort, v) => o.some((x) => x.soort === soort && x.waarde === v);
+      for (const k of Object.keys(NAMEN)) if (this.p[k] && !heeft(k, this.p[k])) this.p[k] = "";
+      this.teken();
+    },
+    async zetKlas(pakket) {
+      this.pakketten.set(pakket.klas, pakket);
+      if (this.inst.bewaren) { try { await DashOpslag.zet(pakket.klas, pakket); this.bewaard.set(pakket.klas, Date.now()); } catch (e) { DT.toast(`Lokaal bewaren lukte niet: ${e.message || e}`, "err", 6000); } }
+      await this.herbouw();
+    },
+    async verwijderKlas(klas) {
+      this.pakketten.delete(klas); this.bewaard.delete(klas);
+      try { await DashOpslag.weg(klas); } catch {}
+      await this.herbouw();
+    },
+    async wisAlles() {
+      this.pakketten.clear(); this.bewaard.clear(); this.student = null;
+      try { await DashOpslag.wis(); } catch (e) { DT.toast(`Wissen van de lokale opslag lukte niet: ${e.message || e}`, "err", 6000); }
+      await this.herbouw();
+      DT.toast("Alle gegevens van het dashboard zijn gewist", "ok");
+    },
+    /* Bewaarde klassen laden (als bewaren aan staat) nadat verlopen gegevens zijn gewist. */
+    async laadBewaard() {
+      if (this._geladen) return;
+      this._geladen = true;
+      this.inst = await DashOpslag.instellingen();
+      try {
+        await DashOpslag.onderhoud();
+        if (this.inst.bewaren) for (const rec of await DashOpslag.alle()) { this.pakketten.set(rec.klas, rec.pakket); this.bewaard.set(rec.klas, rec.bewaard); }
+      } catch (e) { console.warn("[Docent Tools] lokale opslag", e); }
+      if (this.pakketten.size) this.D = DashData.bouw([...this.pakketten.values()]);
+    },
+    async zetBewaren(aan) {
+      this.inst = await DashOpslag.bewaarInstellingen({ bewaren: aan });
+      try {
+        if (!aan) { await DashOpslag.wis(); this.bewaard.clear(); }
+        else for (const [klas, pk] of this.pakketten) { await DashOpslag.zet(klas, pk); this.bewaard.set(klas, Date.now()); }
+      } catch (e) { DT.toast(`De lokale opslag bijwerken lukte niet: ${e.message || e}`, "err", 6000); }
+      this.tekenKop();
+    },
+    async zetTermijn(dagen) {
+      this.inst = await DashOpslag.bewaarInstellingen({ dagen });
+      if (this.inst.bewaren) {
+        try { await DashOpslag.ruimOp(dagen); const over = new Set((await DashOpslag.alle()).map((r) => r.klas)); for (const k of [...this.bewaard.keys()]) if (!over.has(k)) this.bewaard.delete(k); } catch {}
+      }
+      this.tekenKop();
+    },
+
+    /* ---------- de pagina in Magister ---------- */
+    /* Bouwt de pagina op (na `na`, Magisters tegels op Aanwezigheid). opSluit(): de kruimel "Aanwezigheid". */
+    async open(na, { tab = "", opSluit } = {}) {
+      if (this.pagina) return this.pagina;
+      if (!document.getElementById("dt-ad-stijl")) document.head.appendChild(h("style", { id: "dt-ad-stijl", text: DashStijlPagina }));
+      if (tab && this.views.some((v) => v.id === tab)) this.actief = tab;
+      const kop = h("dna-page-header", { heading: "Aanwezigheidsdashboard" });
+      const echt = DT.deepQuery("att-attendance-dashboard")?.shadowRoot?.querySelector("dna-page-header");
+      if (!echt || echt.hasAttribute("invert")) kop.setAttribute("invert", "");   // zelfde ondergrond als Magisters eigen kop
+      const terug = h("a", { href: "#/aanwezigheid", text: "Aanwezigheid", onclick: (e) => { e.preventDefault(); opSluit && opSluit(); } });
+      this._knopExport = U.knop("Exporteren", () => DashExport.open(), { "aria-haspopup": "dialog" });
+      kop.append(h("dna-breadcrumb", { slot: "breadcrumb" }, terug), h("dna-breadcrumb", { slot: "breadcrumb", text: "Aanwezigheidsdashboard" }),
+        h("span", { slot: "actions", class: "dt-ad-acties" }, [this._knopExport, U.knop("Klas toevoegen", () => this.klasToevoegen(), { hoofd: true })]));
+      /* De tabbladen: Magisters eigen tabbalk. De inhoud (één shadow root) staat steeds in het gekozen tabblad. */
+      const tabs = h("dna-tabs", { orientation: "horizontal" }), bar = h("dna-tab-bar", { slot: "tab-bar", orientation: "horizontal" });
+      tabs.append(bar);
+      this._panelen = {};
+      for (const v of this.views) {
+        bar.append(h("dna-tab-button", { "data-view": v.id }, v.titel));
+        tabs.append(this._panelen[v.id] = h("dna-tab", { slot: "tab", "data-view": v.id }));
+      }
+      bar.addEventListener("click", (e) => { const b = e.target.closest("dna-tab-button"); if (b && b.dataset.view !== this.actief) this.toon(b.dataset.view, true); });
+      this._bar = bar;
+      this._host = h("div", { class: "dt-ad-in" });
+      this.wortel = U.schaduw(this._host);
+      this.wortel.appendChild(this.geraamte());
+      this._panelen[this.actief].append(this._host);
+      this.pagina = h("section", { id: "dt-adp", "aria-label": "Aanwezigheidsdashboard" }, [kop, tabs]);
+      na.after(this.pagina);
+      this.componenten();
+      /* Grafieken hertekenen als de breedte verandert (venster, zijkolom of hoofdmenu). */
+      let breedte = 0, wacht;
+      this._maat = new ResizeObserver(() => {
+        const w = Math.round(this._host.clientWidth);
+        if (!breedte) { breedte = w; return; }
+        if (w === breedte || this._print) return;
+        breedte = w; clearTimeout(wacht); wacht = setTimeout(() => { if (this.pagina && this.pakketten.size) this.tekenTab(); }, 200);
+      });
+      this._maat.observe(this._host);
+      this.toelichting();
+      await this.laadBewaard();
+      if (!this.pagina) return null;   // intussen gesloten
+      DT.route.zet(ROUTE, { tab: this.actief });
+      this.teken();
+      /* Magisters tabbalk kiest zelf het eerste tabblad; een ander tabblad kiezen we zodra de balk er staat. */
+      if (this.actief !== this.views[0].id) setTimeout(() => this.kiesTab(this.actief), 60);
+      return this.pagina;
+    },
+    sluit() {
+      this.sluitVenster();
+      this._maat && this._maat.disconnect(); this._maat = null;
+      this.pagina && this.pagina.remove();
+      this.pagina = null; this.wortel = null; this._host = null; this._bar = null; this._panelen = null; this._knopExport = null;
+    },
+    /* Het vaste deel van de inhoud; teken() vult het. */
+    geraamte() {
+      const bewaren = h("input", { type: "checkbox", id: "bewaren", onchange: (e) => this.zetBewaren(e.target.checked) });
+      const termijn = h("select", { id: "termijn", "aria-label": "Bewaartermijn", onchange: (e) => this.zetTermijn(Number(e.target.value)) }, DashOpslag.TERMIJNEN.map((d) => new Option(`${d} dagen`, String(d))));
+      return h("div", { class: "ad" }, [
+        h("p", { class: "lead", id: "lead" }),
+        h("div", { id: "waarschuwingen", role: "status", "aria-live": "polite" }),
+        h("div", { class: "klassen", id: "klassen", "aria-label": "Klassen in dit dashboard" }),
+        h("dna-card", { class: "leeg", id: "leeg", hidden: true }, [
+          h("h2", { text: "Nog geen klassen" }),
+          h("p", {}, ["Kies ", h("b", { text: "Klas toevoegen" }), " (rechtsboven) om de aanwezigheid van een klas op te halen. Dat gaat met je eigen sessie, hier in Magister; per leerling duurt het ongeveer een seconde."]),
+          h("p", { class: "muted", style: "margin-top:8px", text: "De gegevens staan alleen in het geheugen van dit Magister-tabblad. Herlaad of sluit je het, dan zijn ze weg (tenzij je onderaan \"Lokaal bewaren op deze computer\" aanzet)." }),
+        ]),
+        h("div", { id: "inhoud", hidden: true }, [
+          h("dna-card", { class: "filters", id: "filters", role: "group", "aria-label": "Filters" }, [
+            ...Object.keys(NAMEN).map((f) => h("label", {}, [f[0].toUpperCase() + f.slice(1), h("select", { id: "f-" + f, "aria-label": f[0].toUpperCase() + f.slice(1), onchange: (e) => this.zet({ [f]: e.target.value }) })])),
+            U.knop("Alles tonen", () => this.zet({ opleiding: "", klas: "", periode: "", docent: "", vak: "" }), { stil: true }),
+          ]),
+          h("div", { class: "chips", id: "chips", "aria-label": "Actieve filters" }),
+          h("div", { class: "print-kop", id: "printKop", "aria-hidden": "true" }),
+          h("div", { id: "bladen" }, h("section", { class: "blad", id: "blad" })),
+        ]),
+        h("footer", { class: "voet", id: "voet" }, [
+          h("dna-card", { class: "opslag" }, [
+            h("h2", { text: "Opslag op deze computer" }),
+            h("div", { class: "opslag-rij" }, [
+              h("label", { class: "schakel" }, [bewaren, h("span", { text: "Lokaal bewaren op deze computer" })]),
+              h("label", { class: "inline" }, ["Automatisch wissen na", termijn]),
+              this._knopWis = U.knop("Alle gegevens wissen", () => { if (confirm("Alle gegevens van het dashboard wissen, ook wat lokaal bewaard is? Dit kan niet ongedaan worden gemaakt.")) this.wisAlles(); }),
+            ]),
+            h("p", { class: "muted", id: "bewaardTot", hidden: true }),
+            h("p", { class: "muted", id: "opslagUitleg" }),
+          ]),
+          h("section", { class: "avg" }, [
+            h("h2", { text: "Privacy (AVG)" }),
+            h("p", { text: "Dit dashboard is bedoeld voor studiebegeleiding en verzuimbeleid binnen de eigen opleidingen. De gegevens komen met je eigen sessie uit Magister en blijven in deze browser: er gaat niets naar een externe dienst, er is geen analytics en er worden geen lettertypen of scripts van buiten geladen. Namen staan alleen op het tabblad Studenten. Ziekmeldingen zijn gezondheidsgegevens: deel exports met namen niet, en bewaar ze niet langer dan nodig." }),
+            h("p", { text: "Wissen: herlaad of sluit dit tabblad (gegevens die niet bewaard worden zijn dan weg), of kies \"Alle gegevens wissen\". Lokaal bewaarde gegevens worden na de gekozen termijn automatisch gewist." }),
+          ]),
+          h("details", { id: "toelichting" }, [h("summary", { text: "Hoe is dit berekend?" }), h("ul", { id: "toelichtingLijst" })]),
+          h("p", { class: "muted", text: `Docent Tools voor Magister ${chrome.runtime.getManifest().version} · gegevens uit Magister, opgehaald met je eigen sessie` }),
+        ]),
+      ]);
+    },
+    /* Magisters onderdelen negeren attributen die de extensie zet; het script in de pagina (netlog.js) zet ze
+     * opnieuw: in de pagina zelf, en in de shadow roots van de inhoud en het venster. */
+    componenten() {
+      if (this._comp) return;
+      this._comp = requestAnimationFrame(() => {
+        this._comp = 0;
+        const attr = ["heading", "invert", "orientation", "variant", "fill", "size", "disabled"];
+        window.postMessage({ type: "dt:attr:opnieuw", diep: false, selector: "#dt-adp :is(dna-page-header, dna-tabs, dna-tab-bar, dna-button)", attr }, "*");
+        window.postMessage({ type: "dt:attr:opnieuw", diep: true, selector: ":is(.ad, .modal) :is(dna-button, dna-card)", attr }, "*");
+      });
+    },
+
+    /* ---------- filters en tabbladen ---------- */
+    zet(patch) {
+      const p = { ...this.p, ...patch };
+      if ("opleiding" in patch && patch.opleiding !== this.p.opleiding && !("klas" in patch)) p.klas = "";
+      this.p = p; this._memo.clear(); this.teken();
+    },
+    /* Kiest een tabblad in Magisters tabbalk (alsof erop geklikt is), zodat de balk en het tabblad gelijk lopen. */
+    kiesTab(id) { const b = this._bar && this._bar.querySelector(`dna-tab-button[data-view="${id}"]`); if (b) b.click(); },
+    /* Toont een tabblad. vanBalk: er is op de tabbalk geklikt; anders (een knop in een ander tabblad, Terug of
+     * Vooruit in de browser) gaat het via de balk. */
+    toon(id, vanBalk = false) {
+      if (!this.views.some((v) => v.id === id)) id = this.views[0].id;
+      if (!this.pagina) { this.actief = id; return; }
+      if (id === this.actief) return this.tekenTab();
+      if (!vanBalk) return this.kiesTab(id);
+      this.actief = id;
+      this._panelen[id].append(this._host);
+      DT.route.zet(ROUTE, { tab: id });
+      this.tekenTab();
+    },
+    sectie() { return $("blad"); },
+    tekenTab(id = this.actief, sec = this.sectie()) {
+      const v = this.views.find((x) => x.id === id);
+      if (!v || !sec) return;
+      const y = window.scrollY;
+      sec.replaceChildren(h("h2", { class: "print-titel", text: v.titel }));
+      if (this.pakketten.size) { try { v.teken(sec, this); } catch (e) { console.error("[Docent Tools] dashboard", id, e); sec.appendChild(h("p", { class: "melding fout", text: `Dit tabblad kon niet worden getekend: ${e.message || e}` })); } }
+      window.scrollTo(0, y);
+      this.componenten();
+    },
+
+    tekenFilters() {
+      const o = this.calc.opties(), p = this.p;
+      for (const f of Object.keys(NAMEN)) {
+        const sel = $("f-" + f);
+        let opts = o.filter((x) => x.soort === f);
+        if (f === "klas" && p.opleiding) opts = opts.filter((x) => x.opleiding === p.opleiding);
+        sel.replaceChildren(new Option(NAMEN[f], ""), ...opts.map((x) => new Option(f === "periode" ? periodeNaam(x.waarde) : x.waarde, x.waarde)));
+        sel.value = p[f];
+      }
+      $("chips").replaceChildren(...Object.keys(NAMEN).filter((k) => p[k]).map((k) => h("button", { type: "button", class: "chip", "aria-label": `Filter ${k} (${p[k]}) weghalen`, text: (k === "periode" ? periodeNaam(p[k]) : p[k]) + "  ✕", onclick: () => this.zet({ [k]: "" }) })));
+    },
+    filterTekst() {
+      const p = this.p, d = Object.keys(NAMEN).filter((k) => p[k]).map((k) => `${k}: ${k === "periode" ? periodeNaam(p[k]) : p[k]}`);
+      return d.length ? d.join(" · ") : "geen (alles)";
+    },
+
+    tekenKop() {
+      if (!this.pagina) return;
+      const D = this.D, k = this.pakketten.size ? this.calc.kpi() : null, inst = this.inst;
+      $("lead").textContent = !this.pakketten.size ? "" : !k ? "Geen klaslessen in deze selectie."
+        : `In de huidige selectie is ${C.pct(k.totaal_pct)} van de lessen bezocht. In de laatste weken (${k.eind_weken || "—"}) was dat ${C.pct(k.eind_pct)}, ${C.pt(k.delta)} ten opzichte van de eerste lesweken.`;
+      $("klassen").replaceChildren(...D.klassen.map((kl) => h("div", { class: "klaskaart" }, [
+        h("b", { text: kl.klas }), h("span", { text: `${kl.studenten} studenten` }),
+        h("span", { class: "muted", text: `opgehaald ${U.nl(kl.opgehaald, true)} · ${U.nl(kl.van)} t/m ${U.nl(kl.tot_en_met)}` }),
+        h("span", { class: "acties geen-print" }, [
+          U.knop("Verversen", () => this.ververs(kl.klas), { klein: true, stil: true, "aria-label": `${kl.klas} verversen` }),
+          U.knop("Verwijderen", () => { if (confirm(`${kl.klas} uit het dashboard verwijderen?`)) this.verwijderKlas(kl.klas); }, { klein: true, stil: true, "aria-label": `${kl.klas} verwijderen` }),
+        ]),
+      ])));
+      /* Waarschuwingen: de controle van de export, en studenten die niet op te halen waren. */
+      const w = [];
+      for (const c of D.controles) if (!c.ok) {
+        const d = (c.verschillen.length ? c.verschillen.map((v) => `${v.kolom}: ${v.verschil > 0 ? "+" : ""}${v.verschil}`) : c.magister.map((v) => `${v.kolom}: ${v.totaal > 0 ? "+" : ""}${v.totaal} bij ${v.leerlingen} leerling${v.leerlingen === 1 ? "" : "en"}`)).join(", ");
+        w.push(`Let op, ${c.klas}: de tellingen per lesmoment sluiten niet aan op de tellingen per leerling (${d}). De cijfers van deze klas kunnen daardoor iets afwijken; ververs de klas en meld het als het blijft.`);
+      }
+      for (const kl of D.klassen) if (kl.niet_opgehaald) w.push(`${kl.klas}: van ${kl.niet_opgehaald} student${kl.niet_opgehaald === 1 ? "" : "en"} waren de gegevens niet op te halen; die ${kl.niet_opgehaald === 1 ? "telt" : "tellen"} niet mee. Ververs de klas om het opnieuw te proberen.`);
+      $("waarschuwingen").replaceChildren(...w.map((t) => h("div", { class: "melding fout", text: t })));
+      /* Opslag */
+      const tot = inst.bewaren && this.bewaard.size ? Math.min(...[...this.bewaard.values()].map((b) => b + inst.dagen * 864e5)) : null;
+      $("bewaardTot").hidden = !tot; if (tot) $("bewaardTot").textContent = `Lokaal bewaard tot ${U.nl(tot)} (daarna automatisch gewist).`;
+      $("bewaren").checked = inst.bewaren; $("termijn").value = String(inst.dagen); $("termijn").disabled = !inst.bewaren;
+      $("opslagUitleg").textContent = inst.bewaren
+        ? `De klassen in dit dashboard staan in de opslag van de extensie op deze computer (IndexedDB), niet in je Google-account. Ze worden ${inst.dagen} dagen na het ophalen automatisch gewist.`
+        : "Gegevens staan nu alleen in het geheugen van dit Magister-tabblad: herlaad of sluit je het, dan zijn ze weg.";
+      $("leeg").hidden = this.pakketten.size > 0; $("inhoud").hidden = !this.pakketten.size;
+      this._knopExport.toggleAttribute("disabled", !this.pakketten.size); this._knopWis.toggleAttribute("disabled", !this.pakketten.size && !this.bewaard.size);
+      this.componenten();
+    },
+    teken() {
+      if (!this.pagina) return;
+      this.tekenKop();
+      if (this.pakketten.size) this.tekenFilters();
+      this.tekenTab();
+    },
+
+    /* ---------- venster ---------- */
+    /* Een venster over de pagina, zoals bij de Te laat-balie: een kaart van Magister op een gedimde achtergrond.
+     * opSluit(): Escape, een klik naast het venster. Geeft het venster; `open` zegt of het er nog staat. */
+    venster(titel, inhoud, knoppen, opSluit = null) {
+      this.sluitVenster();
+      const host = h("div", { id: "dt-ad-venster" }), root = U.schaduw(host), v = { host, open: true };
+      const weg = () => (opSluit ? opSluit() : this.sluitVenster());
+      const kaart = h("dna-card", { class: "modalin", role: "dialog", "aria-modal": "true", "aria-label": titel, tabindex: "-1" }, [h("h2", { text: titel }), ...[].concat(inhoud), h("div", { class: "knoppen" }, knoppen)]);
+      const laag = h("div", { class: "modal", onclick: (e) => { if (e.target === laag) weg(); } }, kaart);
+      root.appendChild(laag);
+      v.toets = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); weg(); } };
+      document.addEventListener("keydown", v.toets, true);
+      document.body.append(host);
+      this._venster = v;
+      this.componenten();
+      setTimeout(() => { if (v.open && !root.activeElement) kaart.focus(); }, 50);
+      return v;
+    },
+    sluitVenster() {
+      const v = this._venster; if (!v) return;
+      v.open = false; document.removeEventListener("keydown", v.toets, true); v.host.remove(); this._venster = null;
+    },
+
+    /* ---------- klas toevoegen en verversen ---------- */
+    async klasToevoegen() {
+      const status = h("p", { class: "muted", role: "status", "aria-live": "polite", text: "Klassen ophalen uit Magister…" });
+      let loopt = null;
+      const sluit = () => { loopt && loopt.stop(); this.sluitVenster(); };
+      const dlg = this.venster("Klas toevoegen", [status], [U.knop("Annuleren", sluit)], sluit);
+      let info;
+      try { info = await DT.module("aanwezigdash").klassen(DT); } catch (e) { status.textContent = e.message || String(e); status.className = "waarschuw"; return; }
+      if (!dlg.open) return;
+      const nu = new Date(), sj = new Date(info.schooljaar), y = sj.getFullYear();
+      const keuzes = [{ key: "jaar", naam: `Dit schooljaar (${y}–${y + 1})`, van: sj, tot: nu },
+        ...info.periodes.map((p) => ({ key: "p:" + p.id, naam: `${p.naam} (${U.nl(p.begin)} t/m ${U.nl(p.einde)})`, van: new Date(p.begin), tot: new Date(p.einde) })),
+        { key: "eigen", naam: "Van … tot …" }];
+      const klasSel = h("select", { id: "kt-klas" }, info.klassen.map((k) => new Option(`${k.naam}${k.aantal ? ` (${k.aantal})` : ""}${this.pakketten.has(k.naam) ? " · al toegevoegd" : ""}`, k.naam)));
+      const eerste = info.klassen.find((k) => !this.pakketten.has(k.naam)); if (eerste) klasSel.value = eerste.naam;
+      const perSel = h("select", { id: "kt-periode" }, keuzes.map((k) => new Option(k.naam, k.key)));
+      const van = h("input", { type: "date", id: "kt-van", value: DashData.ymd(sj), min: DashData.ymd(sj), max: DashData.ymd(nu) }), tot = h("input", { type: "date", id: "kt-tot", value: DashData.ymd(nu), min: DashData.ymd(sj), max: DashData.ymd(nu) });
+      const eigen = h("div", { class: "rij", hidden: true }, [h("label", { class: "veld" }, ["Van", van]), h("label", { class: "veld" }, ["Tot en met", tot])]);
+      perSel.addEventListener("change", () => { eigen.hidden = perSel.value !== "eigen"; });
+      const balk = h("div", { class: "balk", hidden: true }, h("i"));
+      status.textContent = "Per leerling worden de registraties en het rooster opgehaald; dat duurt ongeveer een seconde per leerling. Je kunt intussen verder werken in Magister; herlaad dit tabblad niet.";
+      const velden = [klasSel, perSel, van, tot];
+      const start = U.knop("Ophalen", async () => {
+        let k = keuzes.find((x) => x.key === perSel.value);
+        if (k.key === "eigen") {
+          if (!van.value || !tot.value || tot.value < van.value) { status.textContent = "Kies een begin- en einddatum; de einddatum mag niet voor de begindatum liggen."; return; }
+          k = { key: "eigen", van: new Date(van.value + "T00:00:00"), tot: new Date(tot.value + "T23:59:59") };
+        }
+        if (k.van > nu) { status.textContent = "Deze periode is nog niet begonnen."; return; }
+        for (const x of velden) x.disabled = true;
+        start.setAttribute("disabled", ""); this.componenten();
+        balk.hidden = false;
+        try { await this.haalKlas(klasSel.value, k.van, k.tot, (m) => { balk.firstChild.style.width = `${m.n ? Math.round(100 * m.i / m.n) : 0}%`; status.textContent = m.tekst ? `${klasSel.value}: ${m.tekst}` : `${klasSel.value}: ${m.i} van ${m.n} leerlingen opgehaald`; }, (l) => { loopt = l; }); sluit(); }
+        catch (e) {
+          if (String(e.message) === "afgebroken") return;
+          status.textContent = `Ophalen lukte niet: ${e.message || e}`; status.className = "waarschuw"; balk.hidden = true;
+          for (const x of velden) x.disabled = false;
+          start.removeAttribute("disabled"); this.componenten();
+        }
+      }, { hoofd: true });
+      this.venster("Klas toevoegen", [
+        h("label", { class: "veld" }, ["Klas", klasSel]), h("label", { class: "veld" }, ["Periode", perSel]), eigen, balk, status,
+      ], [U.knop("Annuleren", sluit), start], sluit);
+      klasSel.focus();
+    },
+    /* Haalt een klas op en zet hem in het dashboard. lopend: de periode loopt tot nu, dus verversen haalt tot vandaag. */
+    async haalKlas(klas, van, tot, opVoortgang, opStart = null) {
+      const lopend = tot.getTime() >= Date.now() - 36e5;
+      /* Het ophalen loopt in dit tabblad, met dezelfde aanroepen als Aanwezigheid naar Excel. Stoppen: de eerstvolgende
+       * melding van voortgang breekt het af. Het lopende werk staat ook onderin Magisters hoofdmenu (DT.taak). */
+      let gestopt = false;
+      const l = { stop() { gestopt = true; } };
+      opStart && opStart(l);
+      const open = () => DT.module("aanwezigdash")?.open(DT);
+      DT.taak("aanwezigdash", { titel: "Aanwezigheidsdashboard", tekst: `${klas} ophalen…`, open, stop: l.stop });
+      let pakket;
+      try {
+        pakket = await DT.module("aanwezigdash").haal(DT, { klas, van: van.getTime(), tot: tot.getTime() }, (i, n, tekst) => {
+          if (gestopt) throw new Error("afgebroken");
+          DT.taak("aanwezigdash", { titel: "Aanwezigheidsdashboard", tekst: tekst ? `${klas}: ${tekst}` : `${klas}: ${i} van ${n} leerlingen opgehaald`, deel: n ? i / n : 0, open, stop: l.stop });
+          try { opVoortgang && opVoortgang({ i, n, tekst }); } catch {}
+        });
+      } catch (e) {
+        if (gestopt || String(e?.message) === "afgebroken") { DT.taak("aanwezigdash", null); throw new Error("afgebroken"); }
+        DT.taak("aanwezigdash", { titel: "Aanwezigheidsdashboard", tekst: `${klas} ophalen lukte niet: ${e?.message || e}`, fout: true, open });
+        throw e;
+      }
+      DT.taak("aanwezigdash", null);
+      pakket.lopend = lopend; pakket.tot_gevraagd = tot.getTime();
+      await this.zetKlas(pakket);
+      DT.toast(`${klas}: ${pakket.studenten.length} leerlingen opgehaald`, "ok");
+    },
+    async ververs(klas) {
+      const oud = this.pakketten.get(klas); if (!oud) return;
+      const status = h("p", { role: "status", "aria-live": "polite", text: `${klas}: verbinden met Magister…` }), balk = h("div", { class: "balk" }, h("i"));
+      let loopt = null;
+      const sluit = () => { loopt && loopt.stop(); this.sluitVenster(); };
+      this.venster(`${klas} verversen`, [balk, status], [U.knop("Annuleren", sluit)], sluit);
+      try {
+        await this.haalKlas(klas, new Date(oud.van), oud.lopend === false ? new Date(oud.tot_gevraagd || oud.tot) : new Date(),
+          (m) => { balk.firstChild.style.width = `${m.n ? Math.round(100 * m.i / m.n) : 0}%`; status.textContent = m.tekst ? `${klas}: ${m.tekst}` : `${klas}: ${m.i} van ${m.n} leerlingen opgehaald`; }, (l) => { loopt = l; });
+        sluit();
+      } catch (e) { if (String(e.message) !== "afgebroken") { status.textContent = `Verversen lukte niet: ${e.message || e}`; status.className = "waarschuw"; } }
+    },
+
+    toelichting() {
+      const D = C.DREMPELS;
+      $("toelichtingLijst").replaceChildren(...[
+        "De gegevens komen uit Magister met dezelfde aanroepen als Aanwezigheid naar Excel: per leerling de registraties en het rooster. Per klas wordt nagerekend dat de lesmomenten optellen tot het overzicht per leerling; klopt dat niet, dan staat er bovenaan een waarschuwing.",
+        `Klaslessen zijn lesmomenten met minstens ${C.KLASLES_MIN} ingeroosterde studenten van die klas (in een kleine klas: minstens de helft, en nooit minder dan ${C.GROEP_MIN}). Losse lessen van een enkele student bij een andere groep tellen op klasniveau niet mee.`,
+        "Lessen op afspraak (zoals SLB-gesprekken en Recovery; in te stellen in het venster van Aanwezigheid naar Excel) tellen niet mee. Vrijgestelde studenten tellen niet mee, ook niet als gemist. Vervallen lessen tellen niet mee; ze staan alleen als grijs blok in het Weekrooster.",
+        "Aanwezig % = aanwezig (inclusief te laat) gedeeld door de lessen die meetellen, opgeteld over studenten en lessen. Bij meerdere klassen wegen grotere klassen dus zwaarder. Een les zonder registratie telt als aanwezig, net als in het overzicht per leerling.",
+        "\"Vakken en docenten\" telt alleen gewone vakken met één docent; projectweken, intro en excursies staan wel in het overzicht per week.",
+        "Eerste en laatste lesweken = de eerste en laatste drie weken van de selectie (na de introductieweek). Bij een korte selectie, zoals één periode, worden het er minder; de kaarten tonen welke weken.",
+        `Op klasniveau worden groepjes van minder dan ${C.GROEP_MIN} studenten niet getoond: de cel blijft leeg (gearceerd).`,
+        "Tabblad Studenten: per student tellen alle eigen lessen die doorgingen, niet op afspraak waren en waarvoor de student niet was vrijgesteld, ook lessen bij een andere groep. Het percentage van een student kan daardoor iets afwijken van zijn aandeel in het klascijfer.",
+        `Signaleringen per student: afglijden (laatste ${D.trendWeken} weken minstens ${D.afglijdenPt} procentpunt lager dan de eerste ${D.trendWeken} lesweken), dagdeel overslaan (in minstens ${D.dagdeelWeken} weken; middag = lessen vanaf ${D.middagVanaf}), ziek na aanwezigheid (minstens ${D.ziekNaKeer} keer in de laatste ${D.ziekNaWeken} weken), vak vermijden (minstens ${D.vakPt} procentpunt vaker gemist dan de andere vakken, bij minstens ${D.vakLessen} lessen), vaak te laat (minstens ${Math.round(D.teLaatAandeel * 100)}% van de bijgewoonde lessen in de laatste ${D.teLaatWeken} weken), veel ongeoorloofd verzuim (${D.ongeoorloofdUren} uur of meer in ${D.ongeoorloofdWeken} aaneengesloten weken, geteld over alle lessen) en herstel (laatste ${D.trendWeken} weken minstens ${D.herstelPt} procentpunt hoger dan de ${D.trendWeken} weken daarvoor). De drempels staan bovenaan dashboard/calc.js.`,
+        "De extensie kent de leeftijd van studenten niet: bij veel ongeoorloofd verzuim controleer je zelf of de student kwalificatieplichtig is.",
+      ].map((t) => h("li", { text: t })));
+    },
+  };
+  return Dash;
+})();

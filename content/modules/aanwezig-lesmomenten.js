@@ -1,8 +1,10 @@
-/* Aanwezigheid per lesmoment: de rekenkant van drie tabbladen in de klas-export (aanwezigexport.js).
+/* Aanwezigheid per lesmoment: de rekenkant van de tabbladen per lesmoment in de klas-export (aanwezigexport.js).
  *
  *   Per lesmoment (klas)        één rij per afspraak, opgeteld over de leerlingen (geen namen of stamnummers)
  *   Per week en vak             daaruit opgeteld per week + vakcode + docent
  *   Per leerling per lesmoment  één rij per leerling per afspraak (alleen voor eigen gebruik)
+ *   Per student per lesmoment (gepseudonimiseerd)  hetzelfde met een stabiel pseudoniem (pseudoniem.js) in plaats
+ *                               van naam en stamnummer; komt in een eigen bestand
  *
  * Er wordt niets extra opgehaald: de rijen komen uit de lessen die vzStats al telde (S.lessen) en uit het rooster
  * dat vzBron al ophaalde. Daardoor sluiten de tellingen aan op het tabblad "Per leerling"; controle() rekent dat
@@ -90,6 +92,23 @@ var DtLesmomenten = (() => {
     return n ? "P" + n[1] : String(p.naam || "");
   }
 
+  /* Per week en vak: alleen lessen die doorgaan en niet op afspraak zijn. */
+  function wekenVan(lesmomenten) {
+    const wk = new Map();
+    for (const m of lesmomenten) {
+      if (m.vervallen || m.opAfspraak) continue;
+      const k = `${m.jaar}-${m.week}|${m.vakcode}|${m.docent}`;
+      let g = wk.get(k);
+      if (!g) { g = { jaar: m.jaar, week: m.week, maandag: maandag(m.begin), periode: m.periode, vakcode: m.vakcode, vaknaam: m.vaknaam, docent: m.docent, docentnaam: m.docentnaam, lesmomenten: 0, telt: 0, tel: Object.fromEntries(TELLERS.map((t) => [t, 0])) }; wk.set(k, g); }
+      g.lesmomenten++; g.telt += m.telt; if (!g.periode) g.periode = m.periode;
+      for (const t of TELLERS) g.tel[t] += m.tel[t];
+    }
+    return [...wk.values()].sort((a, b) => a.maandag - b.maandag || a.vakcode.localeCompare(b.vakcode, "nl") || a.docent.localeCompare(b.docent, "nl"));
+  }
+  /* Lesmomenten met minder dan `min` ingeroosterde studenten: bij delen zijn die tot personen te herleiden. */
+  const MIN_GROEP = 5;
+  const isKlein = (m, min = MIN_GROEP) => m.n < min;
+
   /* bouw(leerlingen, { van, tot, patronen, periodes })
    * leerlingen: [{ naam, stam, klas, S, rooster }] in de volgorde van de export; S = vzStats(...) of null.
    * Geeft { rijen, lesmomenten, weken, info }. */
@@ -147,17 +166,7 @@ var DtLesmomenten = (() => {
     const lesmomenten = [...groepen.values()].map((g) => ({ ...g, klas: [...g.klassen].sort((a, b) => a.localeCompare(b, "nl", { numeric: true })).join("|"), telt: g.n - g.vrij }))
       .sort((a, b) => a.begin - b.begin || a.vakcode.localeCompare(b.vakcode, "nl") || String(a.id).localeCompare(String(b.id)));
 
-    /* Per week en vak: alleen lessen die doorgaan en niet op afspraak zijn */
-    const wk = new Map();
-    for (const m of lesmomenten) {
-      if (m.vervallen || m.opAfspraak) continue;
-      const k = `${m.jaar}-${m.week}|${m.vakcode}|${m.docent}`;
-      let g = wk.get(k);
-      if (!g) { g = { jaar: m.jaar, week: m.week, maandag: maandag(m.begin), periode: m.periode, vakcode: m.vakcode, vaknaam: m.vaknaam, docent: m.docent, docentnaam: m.docentnaam, lesmomenten: 0, telt: 0, tel: Object.fromEntries(TELLERS.map((t) => [t, 0])) }; wk.set(k, g); }
-      g.lesmomenten++; g.telt += m.telt; if (!g.periode) g.periode = m.periode;
-      for (const t of TELLERS) g.tel[t] += m.tel[t];
-    }
-    const weken = [...wk.values()].sort((a, b) => a.maandag - b.maandag || a.vakcode.localeCompare(b.vakcode, "nl") || a.docent.localeCompare(b.docent, "nl"));
+    const weken = wekenVan(lesmomenten);
 
     const door = lesmomenten.filter((m) => !m.vervallen);
     const info = {
@@ -222,9 +231,65 @@ var DtLesmomenten = (() => {
       rijen: [KOP_LEERLING, ...op.map((r) => [...wie(r.ll), leerlingen[r.ll].klas || "", r.id, datum(r.begin), r.week, r.dag, tijd(r.begin), tijd(r.einde), r.periode, r.vakcode, r.vaknaam, r.docent, status(r), janee(r.opAfspraak), r.vervallen ? "" : r.registratie])] };
   }
 
+  /* ---------- Per student per lesmoment (gepseudonimiseerd) ----------
+   * codes[i] is het pseudoniem van leerlingen[i] (DtPseudo.codes). Het tabblad bevat geen naam, stamnummer of vrije
+   * tekst; de rijen staan op pseudoniem (niet op naam: de volgorde zou anders iets over de naam verraden). */
+  const KOP_STUDENT = ["Student", "Klas", "Afspraak-ID", "Datum", "Week", "Dag", "Begin", "Eind", "Periode", "Vakcode", "Vaknaam", "Docent", "Status les", "Op afspraak", "Registratie", "Ziek gemeld na eerdere aanwezigheid"];
+  const REGISTRATIES = ["Aanwezig", "Te laat", "Ziek", "Absent geoorloofd", "Absent ongeoorloofd", "Uitgestuurd", "Vrijgesteld", "Geen registratie"];
+  /* Precies één van REGISTRATIES. "Onbekend" (een registratie van een soort die Magister niet benoemt) telt in
+   * "Per leerling" als aanwezig en staat hier dus als Aanwezig; een vervallen les heeft geen registratie. */
+  const registratieVan = (r) => (r.vervallen ? "Geen registratie" : r.registratie === "Onbekend" ? "Aanwezig" : REGISTRATIES.includes(r.registratie) ? r.registratie : "Geen registratie");
+  const dagSleutel = (d) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+
+  function bladStudent(rijen, leerlingen, codes) {
+    const op = rijen.filter((r) => codes[r.ll]).sort((a, b) => codes[a.ll].localeCompare(codes[b.ll]) || a.begin - b.begin || String(a.id).localeCompare(String(b.id)));
+    /* Ziek gemeld na eerdere aanwezigheid: dezelfde student was die dag eerder in een les Aanwezig of Te laat. */
+    const gezien = new Set();   // student + dag met een eerdere aanwezige les
+    const uit = [], studenten = new Set(), afspraken = new Set();
+    let ziekNa = 0;
+    for (const r of op) {
+      const reg = registratieVan(r), k = `${r.ll}|${dagSleutel(r.begin)}`;
+      const na = !r.vervallen && reg === "Ziek" && gezien.has(k);
+      if (na) ziekNa++;
+      if (!r.vervallen && (r.registratie === "Aanwezig" || r.registratie === "Te laat")) gezien.add(k);
+      studenten.add(r.ll); afspraken.add(r.sleutel);
+      uit.push([codes[r.ll], leerlingen[r.ll].klas || "", r.id, datum(r.begin), r.week, r.dag, tijd(r.begin), tijd(r.einde), r.periode, r.vakcode, r.vaknaam, r.docent, status(r), janee(r.opAfspraak), reg, janee(na)]);
+    }
+    return { breedtes: [12, 9, 12, 11, 6, 5, 7, 7, 8, 11, 28, 10, 11, 11, 20, 18], rijen: [KOP_STUDENT, ...uit],
+      info: { studenten: studenten.size, lesmomenten: afspraken.size, rijen: uit.length, ziekNa } };
+  }
+
+  /* Controle op het tabblad zelf: tel de rijen per pseudoniem op en vergelijk ze met de cijfers van "Per leerling"
+   * (in het geheugen; er komt geen naam in het bestand). Zelfde uitkomst als controle(). */
+  function controleStudent(bladRijen, leerlingen, codes, cijfers) {
+    const KOLOMMEN = [["Lessen (tellen mee)", 1], ["Aanwezig", 2], ["Gemist", 4], ["Ziek", 5], ["Vrijgesteld", 9]];
+    const [kop, ...rest] = bladRijen, iStudent = kop.indexOf("Student"), iStatus = kop.indexOf("Status les"), iReg = kop.indexOf("Registratie");
+    const som = new Map();
+    for (const r of rest) {
+      if (r[iStatus] !== "Gaat door") continue;
+      let s = som.get(r[iStudent]);
+      if (!s) { s = { "Lessen (tellen mee)": 0, Aanwezig: 0, Gemist: 0, Ziek: 0, Vrijgesteld: 0 }; som.set(r[iStudent], s); }
+      if (r[iReg] === "Vrijgesteld") { s.Vrijgesteld++; continue; }
+      s["Lessen (tellen mee)"]++;
+      if (GEMIST.includes(r[iReg])) { s.Gemist++; if (r[iReg] === "Ziek") s.Ziek++; } else s.Aanwezig++;
+    }
+    const verschillen = [];
+    for (const [kolom, i] of KOLOMMEN) {
+      let n = 0, totaal = 0;
+      leerlingen.forEach((ll, j) => {
+        if (!ll.S) return;
+        const d = ((som.get(codes[j]) || {})[kolom] || 0) - (Number(cijfers(ll.S.totaal)[i]) || 0);
+        if (d) { n++; totaal += d; }
+      });
+      if (n) verschillen.push({ kolom, leerlingen: n, totaal });
+    }
+    return { ok: !verschillen.length, verschillen };
+  }
+
   /* Regels voor het tabblad Toelichting. */
-  function toelichting({ info, check, patronen, bladen }) {
-    const uit = [[""], ["Nieuwe tabbladen", "Per lesmoment: dezelfde lessen en registraties als de tabbladen hierboven, niet opnieuw opgehaald."]];
+  function toelichting({ info, check, patronen, bladen, klein = null, los = false }) {
+    /* los: voor het pseudoniembestand, dat de tabbladen met namen en hun controle niet heeft. */
+    const uit = los ? [[""]] : [[""], ["Nieuwe tabbladen", "Per lesmoment: dezelfde lessen en registraties als de tabbladen hierboven, niet opnieuw opgehaald."]];
     if (bladen.lesmoment) uit.push(["Per lesmoment (klas)", "Eén rij per afspraak uit het rooster van de geselecteerde leerlingen, opgeteld over die leerlingen. Bevat geen namen of stamnummers van leerlingen."]);
     if (bladen.week) uit.push(["Per week en vak", "Opgeteld uit Per lesmoment (klas) per week, vakcode en docent. Alleen lessen met Status les = Gaat door en Op afspraak = nee."]);
     if (bladen.leerling) uit.push(["Per leerling per lesmoment", `Eén rij per leerling per afspraak. Alleen voor eigen gebruik, niet om te delen.${bladen.pseudoniem ? " Namen zijn vervangen door L01, L02, … (alfabetisch binnen deze export; de nummering wordt nergens bewaard)." : " Bevat namen en stamnummers."}`]);
@@ -243,9 +308,17 @@ var DtLesmomenten = (() => {
       ["Op afspraak gemarkeerd", info.opAfspraakVakken.length ? `${info.opAfspraak} lesmomenten, vakken: ${info.opAfspraakVakken.join(", ")}` : "geen lesmomenten"],
       ["Lesmomenten", `${info.lesmomenten} in totaal, waarvan ${info.vervallen} vervallen; gemiddeld ${String(info.perLesmoment).replace(".", ",")} leerlingen per lesmoment.`],
     );
+    if (klein && klein.aantal) {
+      const n = `${klein.aantal} lesmoment${klein.aantal === 1 ? "" : "en"}`, min = klein.min || MIN_GROEP;
+      uit.push(["Kleine aantallen", klein.weg
+        ? `${n} met minder dan ${min} ingeroosterde studenten ${klein.aantal === 1 ? "is" : "zijn"} weggelaten uit Per lesmoment (klas) en Per week en vak: zulke rijen zijn bij delen tot personen te herleiden. Uit te zetten in het venster van de export.`
+        : `LET OP: ${n} ${klein.aantal === 1 ? "heeft" : "hebben"} minder dan ${min} ingeroosterde studenten. Die rijen zijn bij delen tot personen te herleiden. Zet in het venster van de export "Lesmomenten met minder dan ${min} studenten weglaten uit het klasbestand" aan voordat je dit bestand deelt.`]);
+    }
+    if (!los) uit.push(["Delen", "De tabbladen Per leerling, Aanwezig per vak en Gemist en ziek per vak bevatten namen en stamnummers. Zonder namen zijn alleen Per lesmoment (klas) en Per week en vak; deel of koppel alleen die tabbladen."]);
     const leeg = [["vakcode", info.zonderCode], ["docent", info.zonderDocent], ["lokaal", info.zonderLokaal], ["lesuur", info.zonderLesuur]].filter((x) => x[1]);
     if (leeg.length) uit.push(["Niet door Magister geleverd", leeg.map(([n, a]) => `${n} bij ${a} lesmomenten`).join("; ") + "."]);
     if (info.nietInRooster) uit.push(["Niet in rooster", `${info.nietInRooster} registraties bij een les die niet (meer) in het rooster van de leerling staat; die staan er als eigen lesmoment in.`]);
+    if (los) return uit;
     if (check.ok) uit.push(["Controle", "Controle: lesmomenten sluiten aan op Per leerling"]);
     else {
       uit.push(["Controle", "LET OP: de lesmomenten sluiten niet aan op Per leerling. Verschil per kolom (lesmomenten min Per leerling):"]);
@@ -254,5 +327,41 @@ var DtLesmomenten = (() => {
     return uit;
   }
 
-  return { velden, periodeVan, bouw, controle, bladLesmoment, bladWeek, bladLeerling, toelichting, KOP_LESMOMENT, KOP_WEEK, KOP_LEERLING };
+  /* Het tabblad Toelichting van het pseudoniembestand: bovenaan waar het bestand voor is en hoe het gemaakt is.
+   * De sleutel zelf staat er niet in, alleen zijn vingerafdruk. */
+  const AVG = "Gepseudonimiseerde persoonsgegevens (AVG). Bevat gezondheidsgegevens (ziekmeldingen). Alleen voor studiebegeleiding en verzuimbeleid binnen de eigen opleidingen. Niet delen, niet langer bewaren dan nodig.";
+  function toelichtingPseudo({ student, info, check, patronen, periode, vingerafdruk, lengte = 6, zonderStam = 0, nietOpgehaald = 0, versie = "" }) {
+    const nl = (d) => d.toLocaleDateString("nl-NL");
+    const uit = [["Toelichting"], [""],
+      ["Let op", AVG],
+      ["Studenten", student.studenten],
+      ["Lesmomenten", `${student.lesmomenten} afspraken, ${student.rijen} rijen (één per student per afspraak)`],
+      ["Periode", `${periode.naam}: ${nl(periode.van)} t/m ${nl(periode.tot)}`],
+      ["Vingerafdruk sleutel", `${vingerafdruk} (de eerste 8 tekens van SHA-256 van de sleutel; de sleutel zelf staat niet in dit bestand). Twee exports met dezelfde vingerafdruk gebruiken dezelfde pseudoniemen.`],
+    ];
+    if (check.ok) uit.push(["Controle", "Controle: de tellingen per student in Per student per lesmoment sluiten aan op Per leerling (nagerekend in het geheugen; dat tabblad met namen staat niet in dit bestand)."]);
+    else {
+      uit.push(["Controle", "LET OP: de tellingen per student sluiten niet aan op Per leerling. Verschil per kolom (dit tabblad min Per leerling):"]);
+      for (const v of check.verschillen) uit.push([`Verschil ${v.kolom}`, `${v.leerlingen} student${v.leerlingen === 1 ? "" : "en"} met een verschil; totaal verschil ${v.totaal > 0 ? "+" : ""}${v.totaal}`]);
+    }
+    uit.push([""],
+      ["Student", `Pseudoniem: S- plus de eerste ${lengte} tekens van HMAC-SHA256(sleutel, stamnummer). Dezelfde student houdt dezelfde code zolang de sleutel dezelfde is. Terugzoeken kan alleen met de sleutel, in het zijpaneel van Docent Tools (Pseudoniem opzoeken); er bestaat geen lijst van pseudoniem naar naam.`]);
+    if (lengte > 6) uit.push(["Langere pseudoniemen", `In deze export kwamen twee studenten op dezelfde 6 tekens uit. Daarom hebben alle pseudoniemen in dit bestand ${lengte} tekens; de eerste 6 zijn gelijk aan die in andere exports.`]);
+    if (zonderStam) uit.push(["Zonder stamnummer", `Bij ${zonderStam} student${zonderStam === 1 ? "" : "en"} leverde Magister geen stamnummer; hun pseudoniem is afgeleid van het Magister-nummer en is alleen te vergelijken met exports waarin het stamnummer ook ontbrak.`]);
+    if (nietOpgehaald) uit.push(["Niet opgehaald", `Van ${nietOpgehaald} student${nietOpgehaald === 1 ? "" : "en"} waren de gegevens niet op te halen; die ${nietOpgehaald === 1 ? "staat" : "staan"} niet in dit bestand.`]);
+    uit.push(
+      ["Niet in dit bestand", "Naam, stamnummer, geboortedatum, e-mail, opmerkingen of vrije tekst bij registraties, reden van ziekte, wie de ziekmelding deed, zorg- of begeleidingsinformatie en foto's."],
+      ["Registratie", `Precies één van: ${REGISTRATIES.join(", ")}. Te laat telt als aanwezig. Een vervallen les (Status les = Vervallen) heeft Geen registratie en telt nergens mee.`],
+      ["Geen registratie", info.zonderAanwezig
+        ? "Niet te bepalen: Magister leverde (vrijwel) geen aanwezig-registraties, dus een les zonder registratie is niet te onderscheiden van aanwezig. Die lessen staan als Aanwezig."
+        : "De aanwezigheid is bij deze les niet verantwoord. In de tellingen per student telt zo'n les als aanwezig."],
+      ["Ziek gemeld na eerdere aanwezigheid", `ja als de student dezelfde dag eerder in een les Aanwezig of Te laat was en bij deze les Ziek is; anders nee. In deze export: ${student.ziekNa} keer.${info.zonderAanwezig ? " Let op: aanwezigheid is hier aangenomen bij lessen zonder registratie (zie Geen registratie)." : ""}`],
+      ["Klas", "De stamklas van de student."],
+      ["Per lesmoment (klas) en Per week en vak", "Dezelfde lessen, opgeteld over de studenten. In dit bestand staan alle lesmomenten, ook die met minder dan 5 studenten."],
+      ...toelichting({ info, check, patronen, bladen: { lesmoment: true, week: true }, los: true }).slice(1),
+      ["Gemaakt op", new Date().toLocaleString("nl-NL")], ["Gemaakt met", `Docent Tools voor Magister ${versie}`]);
+    return uit;
+  }
+
+  return { velden, periodeVan, bouw, wekenVan, isKlein, MIN_GROEP, controle, controleStudent, bladLesmoment, bladWeek, bladLeerling, bladStudent, toelichting, toelichtingPseudo, KOP_LESMOMENT, KOP_WEEK, KOP_LEERLING, KOP_STUDENT, REGISTRATIES, AVG };
 })();

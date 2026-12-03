@@ -158,10 +158,28 @@
     <p>Eigen periodes (bijvoorbeeld onderwijsperiodes) als keuze "Periode" naast Week, Maand en Jaar op de verzuimpagina van een leerling, in Verzuim › Inzicht en op het tabblad Inzicht. De periodes zelf beheer je in de zijkolom bij Meer.</p>
     </div>
   </section>
+  <section class="mod" id="aanwezigdash" data-blad="modules">
+    <div class="modkop"><button type="button" class="modnaam" aria-expanded="false" aria-controls="aanwezigdash-inhoud"><span>Aanwezigheidsdashboard</span><small>Aanwezigheid per klas, vak, docent en student in één overzicht</small></button><label class="switch"><input type="checkbox" data-path="aanwezigdash.enabled"><span></span></label></div>
+    <div class="inhoud" id="aanwezigdash-inhoud" hidden>
+    <p>Een pagina binnen Magister met de aanwezigheid van je klassen: overzicht, signaleringen, klassen, vakken en docenten, samenhang, weekrooster en studenten. Het is een onderdeel van Aanwezigheid, met Magisters eigen kop, tabbladen en knoppen, en het volgt je thema. Je opent het via het menu Aanwezigheid › Aanwezigheidsdashboard, de tegel op de pagina Aanwezigheid, de knop Dashboard in de zijkolom of het commandopalet (Ctrl+K). De gegevens worden opgehaald met dezelfde aanroepen als Aanwezigheid naar Excel.</p>
+    <p>De gegevens blijven in de browser. Standaard staan ze alleen in het geheugen van het Magister-tabblad (weg na herladen of sluiten); op het dashboard zelf kun je "Lokaal bewaren op deze computer" aanzetten (met een bewaartermijn van 7, 30 of 90 dagen) en alles wissen.</p>
+    </div>
+  </section>
   <section class="mod" id="aanwezigexport" data-blad="modules">
     <div class="modkop"><button type="button" class="modnaam" aria-expanded="false" aria-controls="aanwezigexport-inhoud"><span>Aanwezigheid naar Excel</span><small>Aanwezigheid per leerling en klas naar Excel</small></button><label class="switch"><input type="checkbox" data-path="aanwezigexport.enabled"><span></span></label></div>
     <div class="inhoud" id="aanwezigexport-inhoud" hidden>
     <p>Knoppen om de aanwezigheid van één leerling, een hele klas of een selectie uit het leerlingenoverzicht naar Excel te halen, en de Bespreeklijst (wie zit onder de norm). De klas-export bevat ook de aanwezigheid per lesmoment en per week en vak, zonder namen; welke tabbladen meegaan en welke vakken "op afspraak" zijn stel je in het venster van de export in.</p>
+    <p style="margin-top:14px"><strong>Sleutel voor pseudoniemen</strong></p>
+    <p>Met "Per student per lesmoment (gepseudonimiseerd)" in het exportvenster krijgt elke student een vaste code (bijvoorbeeld S-7F3A9C), berekend met een geheime sleutel. De sleutel staat alleen in deze browser en gaat niet mee met je Google-account. Bewaar een kopie op een veilige plek: zonder de sleutel kun je pseudoniemen niet meer terugzoeken en krijgen nieuwe exports andere codes.</p>
+    <p id="sleutelStatus" role="status" aria-live="polite"></p>
+    <div class="row" style="flex-wrap:wrap;gap:8px">
+      <button type="button" id="sleutelMaak">Sleutel maken</button>
+      <button type="button" id="sleutelExport">Sleutel exporteren</button>
+      <button type="button" id="sleutelImport">Sleutel importeren</button>
+      <button type="button" id="sleutelNieuw">Nieuwe sleutel maken</button>
+      <input type="file" id="sleutelBestand" accept=".json,application/json" hidden>
+    </div>
+    <p><strong>Wie deze sleutel heeft, kan pseudoniemen terugrekenen naar studenten. Deel hem met niemand.</strong></p>
     </div>
   </section>
   <section class="mod" id="lesreg" data-blad="modules">
@@ -301,6 +319,7 @@
 </main>
 <div class="status" id="status">Opgeslagen</div>
 <script src="../content/defaults.js"></script>
+<script src="../content/modules/pseudoniem.js"></script>
 <script src="options.js"></script>
 <script src="updater.js"></script>
 </body>

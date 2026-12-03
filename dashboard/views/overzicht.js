@@ -1,0 +1,65 @@
+/* Tabblad Overzicht: kerncijfers, aanwezigheid per week en de redenen van afwezigheid. */
+(() => {
+  "use strict";
+  const C = DashCalc, U = DashUI, h = U.h;
+
+  function kaart(titel, groot, onder, cls = "") {
+    return h("dna-card", { class: "kpi" }, [h("div", { class: "muted", text: titel }), h("div", { class: "big " + cls, text: groot }), h("div", { class: "muted", text: onder })]);
+  }
+
+  function lijnen(sec, weken, D) {
+    const { chart, legenda } = U.grafiek(sec, { titel: "Aanwezigheid per week", label: `Lijngrafiek van de aanwezigheid per week, ${weken.length} weken, van ${C.pct(weken[0].pct)} in ${weken[0].week} tot ${C.pct(weken[weken.length - 1].pct)} in ${weken[weken.length - 1].week}.`,
+      uitleg: "Klik op een week om op de periode van die week te filteren. Open rondjes zijn de introductieweek of een projectweek." });
+    legenda.append(U.staal("var(--c0)", "Aanwezig"), U.staal("", "80%", "streep"));
+    chart.style.position = "relative";
+    const H = 260, { svg, x, W, m } = U.kader(chart, weken, H), y = d3.scaleLinear([0, 1], [H - m.b, m.t]), T = U.tip(chart);
+    U.yAs(svg, y, m, W);
+    svg.append("line").attr("x1", m.l).attr("x2", W - m.r).attr("y1", y(0.8)).attr("y2", y(0.8)).style("stroke", "var(--ref)").attr("stroke-dasharray", "4 3");
+    const ok = weken.filter((w) => w.pct != null && !C.klein(w));
+    svg.append("path").datum(ok).attr("fill", "none").style("stroke", "var(--c0)").attr("stroke-width", 2).attr("d", d3.line((w) => x(w.maandag), (w) => y(w.pct)));
+    svg.selectAll("circle.p").data(ok).join("circle").attr("class", "p").attr("cx", (w) => x(w.maandag)).attr("cy", (w) => y(w.pct)).attr("r", 4)
+      .style("fill", (w) => (w.soort === "lesweek" ? "var(--c0)" : "var(--kaart)")).style("stroke", "var(--c0)").attr("stroke-width", 1.5).style("cursor", "pointer")
+      .on("mousemove", (e, w) => T.toon(e, [[`${w.week} (${C.dagDatum(w.maandag)})`, ""], ["Aanwezig", C.pct(w.pct)], ["Ziek", C.pct(w.ziek_pct)], ["Ongeoorloofd", C.pct(w.ongeo_pct)], ["Lesmomenten", w.lesmomenten], ["Soort", w.soort]]))
+      .on("mouseleave", () => T.weg()).on("click", (e, w) => { if (w.periode) D.zet({ periode: w.periode }); });
+  }
+
+  function redenen(sec, weken) {
+    const R = [["ziek_pct", "Ziek", "var(--c1)"], ["ongeo_pct", "Ongeoorloofd", "var(--bad)"], ["overig_pct", "Geoorloofd of uitgestuurd", "var(--c3)"]];
+    const { chart, legenda } = U.grafiek(sec, { titel: "Waarom studenten er niet waren", label: "Gestapeld staafdiagram per week: aandeel ziek, ongeoorloofd afwezig en geoorloofd afwezig of uitgestuurd.",
+      uitleg: "Aandeel van de lessen dat gemist is, per reden." });
+    R.forEach(([, n, k]) => legenda.append(U.staal(k, n)));
+    chart.style.position = "relative";
+    const ok = weken.filter((w) => w.telt_mee > 0 && !C.klein(w));
+    const H = 220, { svg, x, W, m } = U.kader(chart, weken, H), top = Math.max(0.1, d3.max(ok, (w) => w.ziek_pct + w.ongeo_pct + w.overig_pct) || 0);
+    const y = d3.scaleLinear([0, top], [H - m.b, m.t]).nice(), T = U.tip(chart), bw = Math.max(4, Math.min(26, (W - m.l - m.r) / weken.length - 4));
+    U.yAs(svg, y, m, W, 4);
+    ok.forEach((w) => {
+      let basis = 0;
+      R.forEach(([veld, , kleur]) => { const v = w[veld] || 0; svg.append("rect").attr("x", x(w.maandag) - bw / 2).attr("width", bw).attr("y", y(basis + v)).attr("height", Math.max(0, y(basis) - y(basis + v))).style("fill", kleur); basis += v; });
+      svg.append("rect").attr("x", x(w.maandag) - bw / 2).attr("width", bw).attr("y", m.t).attr("height", H - m.b - m.t).attr("fill", "transparent")
+        .on("mousemove", (e) => T.toon(e, [[w.week, ""], ...R.map(([veld, n]) => [n, C.pct(w[veld])])])).on("mouseleave", () => T.weg());
+    });
+  }
+
+  Dash.view({ id: "overzicht", titel: "Overzicht", teken(sec, D) {
+    const weken = D.calc.weken(), k = D.calc.kpi();
+    if (!k) return U.leegte(sec, "Geen klaslessen in deze selectie. Kies een ruimere selectie of voeg een klas toe.");
+    sec.appendChild(h("div", { class: "kpis" }, [
+      kaart("Aanwezig, hele selectie", C.pct(k.totaal_pct), `${k.lesmomenten} lesmomenten`),
+      kaart("Eerste lesweken", C.pct(k.begin_pct), k.begin_weken || "—"),
+      kaart("Laatste weken", C.pct(k.eind_pct), k.eind_weken || "—"),
+      kaart("Verschil", C.pt(k.delta), "laatste weken t.o.v. eerste lesweken", k.delta == null ? "" : k.delta < -0.05 ? "down" : k.delta > 0.05 ? "up" : ""),
+      kaart("Ongeoorloofd afwezig", C.pct(k.eind_ongeo), `laatste weken; eerst ${C.pct(k.begin_ongeo)}`),
+      kaart("Ziek", C.pct(k.eind_ziek), `laatste weken; eerst ${C.pct(k.begin_ziek)}`),
+    ]));
+    lijnen(sec, weken, D);
+    redenen(sec, weken);
+    const det = h("details", {}, h("summary", { text: "Cijfers per week als tabel" }));
+    U.lijst(det, [["Week"], ["Periode"], ["Soort"], ["Aanwezig", 1], ["Ziek", 1], ["Ongeoorloofd", 1], ["Lesmomenten", 1]], weken, (tr, w) => {
+      const kl = C.klein(w);
+      tr.insertCell().textContent = `${w.week} (${C.dagDatum(w.maandag)})`; tr.insertCell().textContent = w.periode; tr.insertCell().textContent = w.soort;
+      U.num(tr, kl ? "" : C.pct(w.pct)).title = kl ? U.KLEIN : ""; U.num(tr, kl ? "" : C.pct(w.ziek_pct)); U.num(tr, kl ? "" : C.pct(w.ongeo_pct)); U.num(tr, w.lesmomenten);
+    });
+    sec.appendChild(det);
+  } });
+})();

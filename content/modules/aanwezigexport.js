@@ -8,7 +8,8 @@
  *   alle leerlingen van de les met hun aanwezigheid over een gekozen periode, een tabblad met het
  *   percentage per vak per leerling, en desgewenst het verschil met vorig schooljaar. Daarnaast (in te
  *   stellen in het venster) de aanwezigheid per lesmoment en per week en vak, zonder namen, en een
- *   tabblad per leerling per lesmoment (aanwezig-lesmomenten.js).
+ *   tabblad per leerling per lesmoment (aanwezig-lesmomenten.js). Met "Per student per lesmoment
+ *   (gepseudonimiseerd)" komt er een tweede bestand bij, zonder namen, met stabiele pseudoniemen (pseudoniem.js).
  *
  * De cijfers komen uit dezelfde berekening als het tabblad Inzicht (vzStats in verzuiminzicht.js):
  * afwezig = absent, ziek of uitgestuurd; te laat telt als aanwezig; vrijstelling telt niet mee.
@@ -24,14 +25,45 @@ DT.register({
   destroy() { this._dlg?.remove(); this._stop && this._stop(); this._knop?.remove(); this._knop = null; },
 
   /* Selectie uit het leerlingenoverzicht opvragen (netlog.js houdt die bij in de pagina) */
-  selectie() {
+  selectie(win = window, wacht = 3000) {
+    const zelfdeHost = (w) => { try { return !!w && w.location.host === location.host; } catch { return false; } };
     return new Promise((resolve) => {
       const id = Math.random().toString(36).slice(2);
-      const h = (e) => { if (e.source === window && e.data?.type === "dt:llsel:result" && e.data.id === id) { window.removeEventListener("message", h); resolve(e.data); } };
+      const h = (e) => { if ((e.source === win || (win !== window && zelfdeHost(e.source))) && e.data?.type === "dt:llsel:result" && e.data.id === id) { window.removeEventListener("message", h); resolve(e.data); } };
       window.addEventListener("message", h);
-      window.postMessage({ type: "dt:llsel:get", id }, "*");
-      setTimeout(() => { window.removeEventListener("message", h); resolve({ lln: [], verwacht: 0 }); }, 3000);
+      try { win.postMessage({ type: "dt:llsel:get", id }, win === window ? "*" : location.origin); } catch {}
+      setTimeout(() => { window.removeEventListener("message", h); resolve({ lln: [], verwacht: 0 }); }, wacht);
     });
+  },
+
+  /* Pseudoniem opzoeken (zijpaneel): wie van de leerlingen in de huidige selectie of klas heeft deze code?
+   * Rekent de codes opnieuw uit met de sleutel uit chrome.storage.local; er wordt niets bewaard of verstuurd.
+   * De selectie staat in het frame van het leerlingenoverzicht, de klas komt uit de leerlinglijst van een les. */
+  async kandidaten(DT) {
+    const vensters = [window];
+    try { for (let i = 0; i < window.frames.length; i++) vensters.push(window.frames[i]); } catch {}
+    const [selecties, klas] = await Promise.all([
+      Promise.all(vensters.map((w) => this.selectie(w, 700))),
+      DT.apiFind ? this.klasLeerlingen(DT, 800).catch(() => ({})) : {},
+    ]);
+    const uit = new Map();
+    const zet = (l) => { const k = String(l.stam || "").trim() || `id:${l.id}`; if (k !== "id:undefined" && !uit.has(k)) uit.set(k, { id: l.id, naam: l.naam, stam: l.stam, klas: l.klas || "" }); };
+    for (const sel of selecties) {
+      for (const l of sel.lln || []) zet(l);
+      for (const r of sel.los || []) if (r.code) zet({ naam: r.naam, stam: r.code });   // aangevinkt, niet gekoppeld: de rij zelf heeft naam en stamnummer
+    }
+    for (const l of klas.lln || []) zet(l);
+    return [...uit.values()];
+  },
+  async zoekPseudoniem(DT, invoer) {
+    if (typeof DtPseudo === "undefined") return { ok: false, fout: "Pseudoniemen zijn niet geladen. Herlaad dit tabblad." };
+    if (!DtPseudo.lees(invoer)) return { ok: false, fout: "Typ een pseudoniem zoals S-7F3A9C." };
+    const sleutel = await DtPseudo.laad();
+    if (!sleutel) return { ok: false, fout: "Er is nog geen sleutel in deze browser. Maak of importeer hem bij Modules › Aanwezigheid naar Excel." };
+    const lln = await this.kandidaten(DT);
+    if (!lln.length) return { ok: false, fout: "Open de leerlinglijst van een les, of vink leerlingen aan in het leerlingenoverzicht; daarbinnen wordt gezocht." };
+    const treffers = await DtPseudo.zoek(sleutel, invoer, lln);
+    return { ok: true, doorzocht: lln.length, gevonden: treffers.map((l) => ({ naam: l.naam, klas: l.klas || "" })) };
   },
 
   /* Aangevinkte rijen die niet aan een bewaard zoekresultaat te koppelen zijn, opzoeken via
@@ -115,7 +147,7 @@ DT.register({
     if (filter && rows.length > 1) ws["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length - 1, c: rows[0].length - 1 } }) };
     return ws;
   },
-  schrijf(DT, naam, bladen, visueel = null) {
+  schrijf(DT, naam, bladen, visueel = null, { stil = false } = {}) {
     if (typeof XLSX === "undefined") return DT.toast("Excel-bibliotheek niet geladen", "err");
     const wb = XLSX.utils.book_new();
     for (const [titel, ws] of bladen) XLSX.utils.book_append_sheet(wb, ws, titel.slice(0, 31));
@@ -125,7 +157,7 @@ DT.register({
       try { XlsxVisueel.download(XlsxVisueel.maak(wb, visueel), `${this.bestandsnaam(naam)}.xlsx`); klaar = true; } catch (e) { console.warn("[Docent Tools] Excel-opmaak mislukt", e); }
     }
     if (!klaar) XLSX.writeFile(wb, `${this.bestandsnaam(naam)}.xlsx`);
-    DT.toast("Excel-bestand gedownload", "ok");
+    if (!stil) DT.toast("Excel-bestand gedownload", "ok");
   },
   toelichting(extra = []) {
     return [["Toelichting"], [""],
@@ -190,8 +222,8 @@ DT.register({
     return out;
   },
 
-  async klasLeerlingen(DT) {
-    const url = await DT.apiFind("/deelnemers\\?type=leerling") || await DT.apiFind("/deelnemers\\?.*type=leerling");
+  async klasLeerlingen(DT, wacht = 3000) {
+    const url = await DT.apiFind("/deelnemers\\?type=leerling", wacht) || await DT.apiFind("/deelnemers\\?.*type=leerling", wacht);
     if (!url) return { fout: "Open eerst de leerlinglijst van een les; daar staan de leerlingen van de klas." };
     const r = await DT.api(url, { full: true, timeout: 15000 });
     const items = r.status === 200 && r.json ? (Array.isArray(r.json) ? r.json : r.json.items || r.json.Items || []) : null;
@@ -207,6 +239,7 @@ DT.register({
     const s = DT.settings?.aanwezigexport || {}, d = (globalThis.DT_DEFAULTS || {}).aanwezigexport || {};
     const b = (k) => (typeof s[k] === "boolean" ? s[k] : d[k] !== false);
     return { bladLesmoment: b("bladLesmoment"), bladWeek: b("bladWeek"), bladLeerling: typeof s.bladLeerling === "boolean" ? s.bladLeerling : false, pseudoniem: b("pseudoniem"),
+      bladStudent: typeof s.bladStudent === "boolean" ? s.bladStudent : false, kleinWeg: b("kleinWeg"),
       opAfspraak: (Array.isArray(s.opAfspraak) ? s.opAfspraak : d.opAfspraak || []).map((x) => String(x).trim()).filter(Boolean) };
   },
 
@@ -224,13 +257,14 @@ DT.register({
     /* Instellingen: welke tabbladen per lesmoment, pseudoniemen en welke vakken "op afspraak" zijn. */
     const inst = this.instellingen(DT);
     const vink = (id, aan) => { const i = DT.el("input", { type: "checkbox", id }); i.checked = aan; return i; };
-    const tLes = vink("dt-xk-t1", inst.bladLesmoment), tWeek = vink("dt-xk-t2", inst.bladWeek), tLl = vink("dt-xk-t3", inst.bladLeerling), pseudo = vink("dt-xk-ps", inst.pseudoniem);
+    const tLes = vink("dt-xk-t1", inst.bladLesmoment), tWeek = vink("dt-xk-t2", inst.bladWeek), tLl = vink("dt-xk-t3", inst.bladLeerling), pseudo = vink("dt-xk-ps", inst.pseudoniem),
+      tStu = vink("dt-xk-t4", inst.bladStudent), klein = vink("dt-xk-kl", inst.kleinWeg);
     const pat = DT.el("textarea", { class: "dt-input dt-xk-pat", id: "dt-xk-pat", rows: "3", spellcheck: "false", "aria-describedby": "dt-xk-pat-uitleg" });
     pat.value = inst.opAfspraak.join("\n");
-    const gekozen = () => ({ bladLesmoment: tLes.checked, bladWeek: tWeek.checked, bladLeerling: tLl.checked, pseudoniem: pseudo.checked,
+    const gekozen = () => ({ bladLesmoment: tLes.checked, bladWeek: tWeek.checked, bladLeerling: tLl.checked, pseudoniem: pseudo.checked, bladStudent: tStu.checked, kleinWeg: klein.checked,
       opAfspraak: [...new Set(pat.value.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean))] });
     const bewaar = () => DT.saveSettings({ aanwezigexport: gekozen() });
-    for (const i of [tLes, tWeek, tLl, pseudo, pat]) i.addEventListener("change", bewaar);
+    for (const i of [tLes, tWeek, tLl, pseudo, tStu, klein, pat]) i.addEventListener("change", bewaar);
     const vakje = (i, tekst) => DT.el("label", { class: "dt-xk-check", for: i.id }, [i, DT.el("span", { text: tekst })]);
     const opties = DT.el("details", { class: "dt-xk-inst" }, [
       DT.el("summary", { text: "Instellingen: tabbladen per lesmoment" }),
@@ -240,12 +274,16 @@ DT.register({
         vakje(tWeek, "Per week en vak: opgeteld per week, vak en docent, zonder namen"),
         vakje(tLl, "Per leerling per lesmoment: alleen voor eigen gebruik"),
         vakje(pseudo, "Leerlingen pseudonimiseren (L01, L02, …) in Per leerling per lesmoment"),
+        vakje(klein, `Lesmomenten met minder dan ${DtLesmomenten.MIN_GROEP} studenten weglaten uit het klasbestand`),
+        DT.el("div", { class: "dt-xk-kop", text: "Analyse per student" }),
+        vakje(tStu, "Per student per lesmoment (gepseudonimiseerd): apart bestand, alleen voor eigen analyse"),
+        DT.el("p", { class: "dt-xk-hint", text: "Je krijgt dan twee bestanden: het klasbestand zoals nu, en een bestand …_pseudoniem zonder namen, waarin elke student een vaste code heeft (S-7F3A9C). De sleutel daarvoor staat alleen in deze browser; beheer hem bij Modules › Aanwezigheid naar Excel. Terugzoeken: Pseudoniem opzoeken in de zijkolom." }),
         DT.el("label", { class: "dt-xk-kop", for: "dt-xk-pat", text: "Vakken op afspraak" }),
         DT.el("p", { class: "dt-xk-hint", id: "dt-xk-pat-uitleg", text: "Eén patroon per regel. Een les telt als \"Op afspraak = ja\" als de vakcode of vaknaam het patroon bevat (hoofdletters maken niet uit). Die lessen staan wel in Per lesmoment, maar niet in Per week en vak." }),
         pat,
       ]),
     ]);
-    const slot = (uit) => { for (const i of [sel, vgl, tLes, tWeek, tLl, pseudo, pat]) i.disabled = uit; };
+    const slot = (uit) => { for (const i of [sel, vgl, tLes, tWeek, tLl, pseudo, tStu, klein, pat]) i.disabled = uit; };
     const status = DT.el("div", { class: "dt-xk-status", "aria-live": "polite" });
     const balk = DT.el("div", { class: "dt-xk-bar" }, DT.el("i"));
     const start = DT.el("button", { class: "dt-btn dt-btn-primary", text: "Exporteren" });
@@ -263,7 +301,7 @@ DT.register({
         await this.klasBestand(DT, res, k, vgl.checked, (i, n, wie) => {
           if (afbreken) throw new Error("afgebroken");
           balk.firstChild.style.width = `${Math.round(100 * i / n)}%`;
-          status.textContent = i < n ? `Leerling ${i + 1} van ${n}: ${wie}` : "Excel-bestand maken…";
+          status.textContent = i < n ? `Leerling ${i + 1} van ${n}: ${wie}` : tStu.checked ? "Excel-bestanden maken…" : "Excel-bestand maken…";
         }, gekozen());
         sluit();
       } catch (e) {
@@ -457,15 +495,39 @@ DT.register({
     const leerlingen = uit.map(({ l, S, rooster }) => ({ naam: l.naam, stam: l.stam, klas: l.klas, S, rooster }));
     const lm = DtLesmomenten.bouw(leerlingen, { van: periode.van, tot: periode.tot, patronen: inst.opAfspraak, periodes: DT.periodes?.() || [] });
     const check = DtLesmomenten.controle(lm.rijen, leerlingen, (t) => this.cijfers(t));
+    /* Kleine aantallen: een lesmoment met minder dan 5 ingeroosterde studenten is bij delen te herleiden. Staat
+     * het vinkje aan, dan gaan die rijen niet mee in het klasbestand (en ook niet in de weekoptelling daar). */
+    const kleine = lm.lesmomenten.filter((m) => DtLesmomenten.isKlein(m)).length;
+    const lesKlas = inst.kleinWeg ? lm.lesmomenten.filter((m) => !DtLesmomenten.isKlein(m)) : lm.lesmomenten;
+    const wekenKlas = inst.kleinWeg ? DtLesmomenten.wekenVan(lesKlas) : lm.weken;
     const extraBladen = [];
     const voegToe = (titelBlad, b) => extraBladen.push([titelBlad, this.blad(b.rijen, b.breedtes)]);
-    if (inst.bladLesmoment) voegToe("Per lesmoment (klas)", DtLesmomenten.bladLesmoment(lm.lesmomenten));
-    if (inst.bladWeek) voegToe("Per week en vak", DtLesmomenten.bladWeek(lm.weken));
+    if (inst.bladLesmoment) voegToe("Per lesmoment (klas)", DtLesmomenten.bladLesmoment(lesKlas));
+    if (inst.bladWeek) voegToe("Per week en vak", DtLesmomenten.bladWeek(wekenKlas));
     if (inst.bladLeerling) voegToe("Per leerling per lesmoment", DtLesmomenten.bladLeerling(lm.rijen, leerlingen, inst.pseudoniem));
-    const uitleg = DtLesmomenten.toelichting({ info: lm.info, check, patronen: inst.opAfspraak, bladen: { lesmoment: inst.bladLesmoment, week: inst.bladWeek, leerling: inst.bladLeerling, pseudoniem: inst.pseudoniem } });
+    const uitleg = DtLesmomenten.toelichting({ info: lm.info, check, patronen: inst.opAfspraak, klein: { aantal: kleine, weg: inst.kleinWeg },
+      bladen: { lesmoment: inst.bladLesmoment, week: inst.bladWeek, leerling: inst.bladLeerling, pseudoniem: inst.pseudoniem } });
 
     const per = periode.kort || periode.naam.replace(/[()]/g, "");
     const naamBestand = titel && /^Selectie/.test(titel) ? `Aanwezigheid ${lln.length} leerlingen ${per}` : `Aanwezigheid klas ${titel ? titel.replace(/^\S+\s+\S+\s+\S+\s+/, "") + " " : ""}${per}`;
+
+    /* Het pseudoniembestand eerst voorbereiden: lukt dat niet (geen sleutel te maken), dan komt er niets half. */
+    let pseudo = null;
+    if (inst.bladStudent) {
+      if (typeof DtPseudo === "undefined") throw new Error("pseudoniemen zijn niet geladen; herlaad dit tabblad");
+      const sleutel = await DtPseudo.sleutel();
+      const c = await DtPseudo.codes(sleutel, uit.map((x) => x.l));
+      const bs = DtLesmomenten.bladStudent(lm.rijen, leerlingen, c.codes);
+      const checkStudent = DtLesmomenten.controleStudent(bs.rijen, leerlingen, c.codes, (t) => this.cijfers(t));
+      pseudo = { check: checkStudent, lengte: c.lengte, info: bs.info, bladen: [
+        ["Per student per lesmoment", this.blad(bs.rijen, bs.breedtes)],
+        ["Per lesmoment (klas)", (({ rijen: r, breedtes: w }) => this.blad(r, w))(DtLesmomenten.bladLesmoment(lm.lesmomenten))],
+        ["Per week en vak", (({ rijen: r, breedtes: w }) => this.blad(r, w))(DtLesmomenten.bladWeek(lm.weken))],
+        ["Toelichting", this.blad(DtLesmomenten.toelichtingPseudo({ student: bs.info, info: lm.info, check: checkStudent, patronen: inst.opAfspraak, periode, vingerafdruk: await DtPseudo.vingerafdruk(sleutel),
+          lengte: c.lengte, zonderStam: c.zonderStam, nietOpgehaald: uit.filter((x) => !x.S).length, versie: DT.version || "" }), [34, 110], { filter: false })],
+      ] };
+    }
+
     const n1 = rijen.length + 1;
     this.schrijf(DT, naamBestand, [
       ["Per leerling", blad1],
@@ -474,11 +536,20 @@ DT.register({
       ...extraBladen,
       ["Toelichting", this.blad(this.toelichting([["Klas", titel || ""], ["Periode", periode.naam], ["Van", periode.van.toLocaleDateString("nl-NL")], ["Tot en met", periode.tot.toLocaleDateString("nl-NL")], ["Gemiddelde per leerling", "Gemiddelde van de percentages; 'Klas totaal' telt alle lessen bij elkaar op."], ...(vergelijk ? [["Verschil", "Dit schooljaar tot vandaag min vorig schooljaar tot dezelfde datum, in procentpunten."]] : []), ...uitleg]), [26, 100], { filter: false })],
     ], { "Per leerling": { kleurschaal: [`N2:N${n1}`], balken: [`H2:H${n1}`, `K2:K${n1}`], balkenBlauw: [`G2:G${n1}`],
-      grafieken: [{ type: "bar", titel: "Aanwezig % per leerling", cat: `A2:A${n1}`, reeksen: [{ naam: "Aanwezig %", val: `N2:N${n1}` }], pct: true, van: [kop.length + 1, 0], tot: [kop.length + 10, Math.max(18, Math.min(60, n1 + 4))] }] } });
+      grafieken: [{ type: "bar", titel: "Aanwezig % per leerling", cat: `A2:A${n1}`, reeksen: [{ naam: "Aanwezig %", val: `N2:N${n1}` }], pct: true, van: [kop.length + 1, 0], tot: [kop.length + 10, Math.max(18, Math.min(60, n1 + 4))] }] } }, { stil: !!pseudo });
+    if (pseudo) {
+      /* Tweede bestand: alleen voor eigen analyse. De naam eindigt op _pseudoniem. */
+      this.schrijf(DT, `${naamBestand}_pseudoniem`, pseudo.bladen, null, { stil: true });
+      DT.toast("Twee Excel-bestanden gedownload: het klasbestand en het pseudoniembestand (alleen voor eigen analyse)", "ok", 6000);
+    }
     if (!check.ok) {
       console.warn("[Docent Tools] controle lesmomenten", check.verschillen);
       DT.toast(`Let op: de lesmomenten sluiten niet aan op "Per leerling" (${check.verschillen.map((v) => `${v.kolom}: ${v.totaal > 0 ? "+" : ""}${v.totaal}`).join(", ")}). Het bestand is wel gemaakt; zie het tabblad Toelichting.`, "err", 12000);
     }
-    return { check, info: lm.info };
+    if (pseudo && !pseudo.check.ok) {
+      console.warn("[Docent Tools] controle per student", pseudo.check.verschillen);
+      DT.toast(`Let op: de tellingen per student in het pseudoniembestand sluiten niet aan op "Per leerling". Zie het tabblad Toelichting in dat bestand.`, "err", 12000);
+    }
+    return { check, info: lm.info, pseudo: pseudo && { check: pseudo.check, lengte: pseudo.lengte, info: pseudo.info }, kleine };
   },
 });

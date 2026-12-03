@@ -62,7 +62,7 @@ test("de bestaande tabbladen blijven, de nieuwe komen ervoor de Toelichting; per
 });
 
 test("Per lesmoment (klas): kolommen, tellingen en percentage", async () => {
-  const x = await exporteer({}), r = x.rijen("Per lesmoment (klas)");
+  const x = await exporteer({ kleinWeg: false }), r = x.rijen("Per lesmoment (klas)");
   assert.deepStrictEqual(x.tabel("Per lesmoment (klas)")[0], ["Afspraak-ID", "Klas", "Datum", "Week", "Dag", "Begin", "Eind", "Lesuur", "Periode", "Vakcode", "Vaknaam", "Docent", "Docentnaam", "Lokaal", "Type", "Status les", "Op afspraak",
     "Ingeroosterd", "Vrijgesteld", "Telt mee", "Aanwezig", "Te laat", "Ziek", "Absent geoorloofd", "Absent ongeoorloofd", "Uitgestuurd", "Geen registratie", "Aanwezig %"]);
   assert.strictEqual(r.length, 8, "zeven afspraken uit het rooster en één registratie zonder roosterafspraak");
@@ -97,7 +97,7 @@ test("Datum en Eerste lesdag zijn echte datums, percentages hebben de notatie 0%
 });
 
 test("Per week en vak: opgeteld per week, vak en docent; geen vervallen lessen en geen lessen op afspraak", async () => {
-  const x = await exporteer({}), r = x.rijen("Per week en vak");
+  const x = await exporteer({ kleinWeg: false }), r = x.rijen("Per week en vak");
   assert.deepStrictEqual(x.tabel("Per week en vak")[0], ["Week", "Eerste lesdag", "Periode", "Vakcode", "Vaknaam", "Docent", "Docentnaam", "Lesmomenten", "Telt mee", "Aanwezig", "Te laat", "Ziek", "Absent geoorloofd", "Absent ongeoorloofd", "Uitgestuurd", "Geen registratie", "Aanwezig %"]);
   assert.deepStrictEqual(r.map((g) => [g.Week, g.Vakcode, g.Docent, g.Lesmomenten, g["Telt mee"], g.Aanwezig, g["Geen registratie"], g["Aanwezig %"]]), [
     [47, "M1ENG", "JAN", 1, 5, 4, 0, 0.8], [47, "M2MMP", "PIE", 1, 4, 4, 0, 1], [47, "Onbekend (niet in rooster)", "", 1, 1, 0, 0, 0], [47, "PROJ", "JAN|PIE", 1, 5, 4, 0, 0.8],

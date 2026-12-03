@@ -1,4 +1,4 @@
-importScripts("content/defaults.js");
+importScripts("content/defaults.js", "dashboard/data.js");   // data.js: DashOpslag, de opslag van het aanwezigheidsdashboard
 
 /* ---------- Updates via GitHub Releases ----------
  * Een uitgepakte extensie kan zichzelf niet vervangen. Wat wél kan: periodiek de nieuwste
@@ -129,8 +129,12 @@ async function checkForUpdate(force = false) {
   return info;
 }
 
-chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === ALARM) checkForUpdate(); });
-chrome.runtime.onStartup.addListener(() => { scheduleUpdateCheck(); checkForUpdate(); });
+/* Het aanwezigheidsdashboard mag gegevens op deze computer bewaren (IndexedDB van de extensie), met een
+ * bewaartermijn. Het dashboard zelf staat binnen Magister en bewaart via het bericht "dashOpslag" hieronder. Wat over
+ * de termijn is, gaat hier weg, ook als het dashboard dicht is: bij het starten van de browser en bij elke wekker. */
+function dashboardOpruimen() { DashOpslag.onderhoud().catch((e) => console.warn("[Docent Tools] dashboardgegevens opruimen", e)); }
+chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === ALARM) { checkForUpdate(); dashboardOpruimen(); } });
+chrome.runtime.onStartup.addListener(() => { scheduleUpdateCheck(); checkForUpdate(); dashboardOpruimen(); });
 
 /* ---------- Zijkolom ----------
  * Het paneel, de updates en de instellingen staan in de zijkolom van de browser (sidepanel/). Een klik op het
@@ -195,6 +199,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     case "openPopup":
       zijkolom(sender.tab?.windowId, { alleenOpenen: true });
       return false;
+    case "dashOpslag":   // het aanwezigheidsdashboard (een pagina binnen Magister) bewaart in de opslag van de extensie
+      DashOpslag.voerUit(msg.op, Array.isArray(msg.args) ? msg.args : [])
+        .then((r) => sendResponse({ ok: true, r }), (e) => sendResponse({ ok: false, fout: String(e?.message || e) }));
+      return true;
     case "openOptions":
       zijkolom(sender.tab?.windowId, { blad: "instellingen", anker: msg.anker || "" });
       return false;

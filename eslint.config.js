@@ -17,6 +17,10 @@ const GEDEELD = {
   PvaDocx: "writable",                    // modules/pva-docx.js
   XlsxVisueel: "writable",                // modules/xlsx-visueel.js
   DtLesmomenten: "writable",              // modules/aanwezig-lesmomenten.js
+  DtPseudo: "writable",                   // modules/pseudoniem.js
+  DtDashPak: "writable",                  // modules/aanwezigdash.js
+  DashCalc: "writable", DashOpslag: "writable", DashData: "writable", DashStijl: "writable", DashStijlPagina: "writable", DashUI: "writable", Dash: "writable", DashExport: "writable",   // dashboard/*.js
+  d3: "readonly",                         // lib/d3.min.js
   vzStats: "writable", vzLosseLessen: "writable", vzBron: "writable", docentenVan: "writable", isoWeek: "writable",   // modules/verzuiminzicht.js
   openLeerling: "writable", klasOf: "writable", jarigList: "writable", jarigCardHtml: "writable",   // modules/jarig.js
   dtWeekNummer: "writable",               // sidepanel/paneel.js
@@ -39,9 +43,9 @@ function namenUit(...bestanden) {
 const THEMA = ["content/modules/theme-kleur.js", "content/modules/theme-pagina.js", "content/modules/theme-apple.js", "content/modules/theme-themas.js", "content/modules/theme-magisterkleuren.js"];
 
 module.exports = [
-  { ignores: ["lib/**", "node_modules/**", "dist/**", "content/modules/cb-kern.js"] },   // cb-kern.js wordt gegenereerd (scripts/tardy-kern.py)
+  { ignores: ["lib/**", "node_modules/**", "dist/**", "tests/fixtures/**", "content/modules/cb-kern.js"] },   // cb-kern.js wordt gegenereerd (scripts/tardy-kern.py)
   {
-    files: ["content/**/*.js", "options/**/*.js", "sidepanel/**/*.js", "background.js"],
+    files: ["content/**/*.js", "options/**/*.js", "sidepanel/**/*.js", "dashboard/**/*.js", "background.js"],
     languageOptions: {
       ecmaVersion: 2024, sourceType: "script",
       globals: { ...globals.browser, ...globals.webextensions, ...globals.serviceworker, module: "readonly", ...GEDEELD },

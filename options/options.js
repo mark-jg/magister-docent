@@ -237,6 +237,44 @@ chrome.runtime.onMessage.addListener((msg) => { if (msg?.type === "dt:map") toon
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") toonMap(); });
 toonMap();
 
+/* ---------- Sleutel voor pseudoniemen (Aanwezigheid naar Excel) ----------
+ * De sleutel staat alleen in chrome.storage.local (content/modules/pseudoniem.js). Hier wordt alleen zijn
+ * vingerafdruk getoond; de sleutel zelf komt alleen in het bestand dat je zelf exporteert. */
+async function toonSleutel(melding = "") {
+  const status = document.getElementById("sleutelStatus"), sleutel = await DtPseudo.laad();
+  const fp = sleutel ? await DtPseudo.vingerafdruk(sleutel) : null;
+  status.textContent = (melding ? melding + " " : "") + (fp ? `Er is een sleutel in deze browser (vingerafdruk ${fp}; dezelfde staat in de Toelichting van elk pseudoniembestand).` : "Er is nog geen sleutel. Hij wordt vanzelf gemaakt bij de eerste export met pseudoniemen, of maak hem nu.");
+  document.getElementById("sleutelMaak").hidden = !!sleutel;
+  document.getElementById("sleutelExport").hidden = document.getElementById("sleutelNieuw").hidden = !sleutel;
+}
+document.getElementById("sleutelMaak").onclick = async () => { await DtPseudo.sleutel(); toonSleutel("Sleutel gemaakt. Exporteer hem nu en bewaar het bestand op een veilige plek."); };
+document.getElementById("sleutelExport").onclick = async () => {
+  const sleutel = await DtPseudo.laad(); if (!sleutel) return toonSleutel();
+  if (!confirm(`${DtPseudo.WAARSCHUWING}\n\nHet bestand ${DtPseudo.BESTANDSNAAM} komt in je downloadmap. Zet het daarna op een veilige plek (bijvoorbeeld je wachtwoordkluis) en haal het uit de downloadmap.`)) return;
+  const url = URL.createObjectURL(new Blob([await DtPseudo.bestand(sleutel)], { type: "application/json" }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: DtPseudo.BESTANDSNAAM });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+  toonSleutel("Sleutel geëxporteerd.");
+};
+document.getElementById("sleutelImport").onclick = () => document.getElementById("sleutelBestand").click();
+document.getElementById("sleutelBestand").onchange = async (e) => {
+  const bestand = e.target.files[0]; e.target.value = "";
+  if (!bestand) return;
+  const nieuw = DtPseudo.uitBestand(await bestand.text());
+  if (!nieuw) return toonSleutel("Dit is geen sleutelbestand van Docent Tools.");
+  const oud = await DtPseudo.laad();
+  if (oud && (await DtPseudo.vingerafdruk(oud)) === (await DtPseudo.vingerafdruk(nieuw))) return toonSleutel("Deze sleutel stond al in deze browser.");
+  if (oud && !confirm("Er staat al een andere sleutel in deze browser. Als je hem vervangt, zijn de pseudoniemen uit exports met de huidige sleutel niet meer terug te zoeken, tenzij je die sleutel hebt geëxporteerd.\n\nSleutel vervangen?")) return;
+  await DtPseudo.bewaar(nieuw);
+  toonSleutel("Sleutel geïmporteerd: exports krijgen nu dezelfde pseudoniemen als op de computer waar hij vandaan komt.");
+};
+document.getElementById("sleutelNieuw").onclick = async () => {
+  if (!confirm("Een nieuwe sleutel maken?\n\nOude en nieuwe pseudoniemen zijn daarna niet meer aan elkaar te koppelen, en pseudoniemen uit eerdere exports zijn niet meer terug te zoeken (tenzij je de huidige sleutel hebt geëxporteerd). Dit is niet terug te draaien.")) return;
+  await DtPseudo.nieuw();
+  toonSleutel("Nieuwe sleutel gemaakt. Exporteer hem en bewaar het bestand op een veilige plek.");
+};
+toonSleutel();
+
 function merge(base, patch) {
   for (const [k, v] of Object.entries(patch || {})) {
     if (v && typeof v === "object" && !Array.isArray(v) && base[k] && typeof base[k] === "object" && !Array.isArray(base[k])) merge(base[k], v);

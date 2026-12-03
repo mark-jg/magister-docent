@@ -7,10 +7,11 @@
     klasExcel: () => DT.module("aanwezigexport")?.klas(DT),
     bespreeklijst: () => DT.module("aanwezigexport")?.bespreeklijst(DT),
     lesreg: () => DT.module("lesreg")?.open(DT, null),
+    aanwezigdash: () => DT.module("aanwezigdash")?.open(DT),
     cb: () => DT.module("cb")?.open(DT),
     ai: () => DT.module("ai")?.open(DT),
   };
-  const MODULE = { klasExcel: "aanwezigexport", bespreeklijst: "aanwezigexport", lesreg: "lesreg", cb: "cb", ai: "ai" };
+  const MODULE = { klasExcel: "aanwezigexport", bespreeklijst: "aanwezigexport", lesreg: "lesreg", aanwezigdash: "aanwezigdash", cb: "cb", ai: "ai" };
 
   function antwoord(msg) {
     const T = DT.module("tables");
@@ -47,6 +48,12 @@
           return { ok: true };
         }
         return { ok: false, fout: "Onbekende actie." };
+      }
+      /* Pseudoniem opzoeken: de pagina rekent, de kolom toont de naam. Er wordt niets bewaard. */
+      case "pseudoniem": {
+        const M = DT.module("aanwezigexport");
+        if (!M || !DT.actief("aanwezigexport")) return { ok: false, fout: "Aanwezigheid naar Excel staat uit. Zet het aan bij Modules." };
+        return M.zoekPseudoniem(DT, msg.code);
       }
       case "actie": {
         const doe = ACTIES[msg.naam];

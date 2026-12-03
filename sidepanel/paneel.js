@@ -153,6 +153,34 @@ DT.register({
           DT.el("div", { class: "dt-per-form" }, [naam, DT.el("div", { class: "dt-per-dates" }, [begin, DT.el("span", { text: "t/m" }), einde]), fout, DT.el("div", { class: "dt-row" }, [knop, annuleer])])
         ]), "Kies ze daarna als \"Periode\" op de verzuimpagina van een leerling, in Verzuim › Inzicht en op het tabblad Inzicht.");
       },
+      /* Pseudoniem opzoeken: de code uit het pseudoniembestand terug naar een naam. De Magister-pagina rekent
+       * de codes van de huidige selectie of klas opnieuw uit; de naam staat alleen hier, en verdwijnt vanzelf. */
+      pseudo: () => {
+        const veld = DT.el("input", { type: "text", class: "dt-input", placeholder: "S-7F3A9C", "aria-label": "Pseudoniem", maxlength: "20", autocomplete: "off", spellcheck: "false", style: "flex:1;min-width:0;text-transform:uppercase" });
+        const knop = DT.el("button", { class: "dt-btn dt-btn-sm dt-btn-primary", type: "button", text: "Opzoeken" });
+        const uit = DT.el("div", { class: "dt-pseudo-uit", role: "status", "aria-live": "polite", style: "margin-top:8px;font-size:13px" });
+        let wis = null;
+        const toon = (...kinderen) => { clearTimeout(wis); uit.replaceChildren(...kinderen); };
+        const regel = (t, zacht) => DT.el("div", { text: t, style: zacht ? "color:var(--dt-muted);font-size:12px" : "" });
+        const zoek = async () => {
+          const code = veld.value.trim();
+          if (!code) return toon();
+          knop.disabled = true; toon(regel("Zoeken…", true));
+          const r = await DtKolom.vraag({ vraag: "pseudoniem", code });
+          knop.disabled = false;
+          if (!r) return toon(regel("Open een Magister-tabblad met de klas of selectie waarin je wilt zoeken.", true));
+          if (!r.ok) return toon(regel(r.fout || "Opzoeken lukte niet.", true));
+          if (!r.gevonden.length) return toon(regel(`Niet gevonden tussen de ${r.doorzocht} leerlingen van deze klas of selectie.`), regel("Open de klas die bij de code in het bestand staat, of controleer of deze browser dezelfde sleutel heeft (vingerafdruk).", true));
+          toon(...r.gevonden.map((g) => DT.el("div", {}, [DT.el("b", { text: g.naam }), g.klas ? DT.el("span", { text: ` · ${g.klas}`, style: "color:var(--dt-muted)" }) : null])),
+            regel(r.gevonden.length > 1 ? "Meer dan één student past bij deze code; typ de volledige code." : "Alleen hier getoond; niets wordt bewaard of verstuurd.", true));
+          wis = setTimeout(() => { uit.replaceChildren(); veld.value = ""; }, 60000);   // de naam blijft niet staan
+        };
+        knop.addEventListener("click", zoek);
+        veld.addEventListener("keydown", (e) => { if (e.key === "Enter") zoek(); });
+        veld.addEventListener("input", () => toon());
+        return widget("Pseudoniem opzoeken", DT.el("div", {}, [DT.el("div", { class: "dt-row" }, [veld, knop]), uit]),
+          "Zoekt in de leerlinglijst van de les die open staat, of in de aangevinkte leerlingen van het leerlingenoverzicht.");
+      },
       modules: () => {
         const pagina = (naam) => () => DtKolom.vraag({ vraag: "actie", naam });
         const acts = [
@@ -165,6 +193,7 @@ DT.register({
           ...(DT.settings.aanwezigexport?.enabled !== false ? [["aanwezigexport", "Klas → Excel", "", pagina("klasExcel")]] : []),
           ...(DT.settings.lesreg?.enabled !== false ? [["aanwezigexport", "Lesregistraties", "", pagina("lesreg")]] : []),
           ...(DT.settings.aanwezigexport?.enabled !== false ? [["aanwezigexport", "Bespreeklijst", "", pagina("bespreeklijst")]] : []),
+          ...(DT.settings.aanwezigdash?.enabled !== false ? [["aanwezigdash", "Dashboard", "", pagina("aanwezigdash")]] : []),
           ...(DT.settings.cb?.enabled ? [["cb", "Te laat-balie", "", pagina("cb")]] : []),
           ...(DT.settings.developer?.enabled ? [["inspector", "Inspector", "Alt+I", () => DtKolom.opdracht("inspector")]] : []),
           ["options", "Modules", "", () => DtKolom.toon("modules")]
@@ -185,7 +214,7 @@ DT.register({
     const START = ["export", "notities", "links"];
     const deel = (blad, ids) => DT.el("div", { class: "dt-panel-body", "data-blad": blad }, ids.map((id) => builders[id]?.()).filter(Boolean));
     this._panel.replaceChildren(
-      deel("start", ["modules", ...widgets.filter((w) => START.includes(w))]),
+      deel("start", ["modules", ...widgets.filter((w) => START.includes(w)), ...(DT.settings.aanwezigexport?.enabled !== false ? ["pseudo"] : [])]),
       deel("uiterlijk", ["bediening"]),
       deel("meer", DT.settings.periodes?.enabled !== false ? ["periodes"] : [])
     );
@@ -217,6 +246,7 @@ const DT_ICONS = Object.fromEntries(Object.entries({
   jarig: `<path d="M4 20h16M5 20v-7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7"/><path d="M5 15c2 1.5 4 1.5 6 0s4-1.5 6 0M12 7v4"/>`,
   leerlingdash: `<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>`,
   verzuiminzicht: `<path d="M4 19h16M6 15l4-5 3 3 5-7"/>`,
+  aanwezigdash: `<path d="M4 20h16"/><rect x="5" y="11" width="3" height="6" rx="1"/><rect x="10.5" y="6" width="3" height="11" rx="1"/><rect x="16" y="9" width="3" height="8" rx="1"/>`,
   aanwezigexport: `<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8l4 5M12 8l-4 5M14 9h3M14 13h3M8 17h9"/>`,
   periodes: `<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M7 15h4M13 15h4"/>`,
   melding: `<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 8l9 6 9-6"/>`,
