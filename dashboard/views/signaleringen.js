@@ -18,8 +18,10 @@
     })));
 
     sec.appendChild(h("h3", { text: "Studenten" }));
-    sec.appendChild(h("p", { class: "muted", text: `Hoeveel studenten in deze selectie een eigen signalering hebben. Wie het zijn, staat op het tabblad Studenten. Aantallen onder de ${C.GROEP_MIN} worden hier niet precies genoemd.` }));
-    const n = new Map(), alle = [...D.calc.perStudent().values()];
+    sec.appendChild(h("p", { class: "muted", text: `Hoeveel studenten in deze selectie een eigen signalering hebben. Wie het zijn, staat op het tabblad Studenten. Aantallen onder de ${C.GROEP_MIN} worden hier niet precies genoemd.${uit.size ? " Studenten met de status langdurig ziek of gaat stoppen tellen niet mee." : ""}` }));
+    /* Studenten die langdurig ziek zijn of gaan stoppen tellen hier niet mee. */
+    const uit = new Set(D.D.studenten.filter((s) => s.status).map((s) => s.sid));
+    const n = new Map(), alle = [...D.calc.perStudent()].filter(([sid]) => !uit.has(sid)).map(([, v]) => v);
     for (const s of alle) for (const soort of new Set(s.signalen.map((x) => x.soort))) n.set(soort, (n.get(soort) || 0) + 1);
     const rijen = Object.keys(SOORT).filter((k) => n.get(k));
     if (!rijen.length) return U.leegte(sec, "Geen signaleringen per student in deze selectie.");

@@ -205,3 +205,33 @@ test("het ophalen: de module haalt de klas zelf op in het Magister-tabblad, zond
   assert.match(app, /DT\.module\("aanwezigdash"\)\.haal\(DT, \{ klas, van: van\.getTime\(\), tot: tot\.getTime\(\) \}/);
   assert.match(app, /\$\{klas\}: \$\{i\} van \$\{n\} leerlingen opgehaald/);
 });
+
+test("status per student: langdurig ziek of gaat stoppen telt niet mee op klasniveau, wel op het tabblad Studenten", async () => {
+  const x = await alles(), C = x.DashCalc, [pa, pk] = x.pakketten;
+  /* Leerling 1 (te laat en ongeoorloofd weg) gaat stoppen; leerling 0 (ziek na de eerste les) is langdurig ziek. */
+  const met = { ...pa, status: { [pa.studenten[1].id]: "stopt", [pa.studenten[0].id]: "ziek", [pa.studenten[2].id]: "onzin", 999999: "ziek" } };
+  const D0 = x.D, D = x.DashData.bouw([met, pk], C);
+  assert.deepStrictEqual(kaal(D.studenten.filter((s) => s.status).map((s) => [s.sid, s.status])), [["TST1A#1", "ziek"], ["TST1A#2", "stopt"]], "alleen de twee bekende statussen, op het Magister-id");
+  assert.deepStrictEqual(kaal(D.klassen.map((k) => [k.klas, k.studenten, k.tellen_niet_mee])), [["TST1A", 12, 2], ["TST1K", 4, 0]]);
+  /* De rijen van de student blijven (Studenten, export met namen); in de tellingen van de klas staan ze niet. */
+  assert.strictEqual(D.studentRijen.length, D0.studentRijen.length); assert.strictEqual(D.telRijen.length, D0.studentRijen.length - 2 * 7);
+  assert.ok(!D.telRijen.some((r) => r.sid === "TST1A#1" || r.sid === "TST1A#2"));
+  const eng = (d) => d.lesmomenten.find((m) => m.klas === "TST1A" && m.datum === "2025-11-17" && m.vak === "Engels");
+  assert.deepStrictEqual([eng(D0).telt_mee, eng(D0).te_laat, eng(D).telt_mee, eng(D).te_laat, eng(D).klasles], [12, 1, 10, 0, "ja"]);
+  const rek = (d) => d.lesmomenten.find((m) => m.klas === "TST1A" && m.datum === "2025-11-18");
+  assert.deepStrictEqual([rek(D0).ongeoorloofd, rek(D).ongeoorloofd, rek(D).aanwezig], [1, 0, 10]);
+  assert.ok(C.kpi(C.weken(D.lesmomenten, C.leeg({ klas: "TST1A" }))).totaal_pct > C.kpi(C.weken(D0.lesmomenten, C.leeg({ klas: "TST1A" }))).totaal_pct, "zonder de twee stijgt het klascijfer");
+  assert.deepStrictEqual(kaal(D.controles.map((c) => [c.klas, c.ok])), [["TST1A", true], ["TST1K", true]], "de controle rekent met dezelfde studenten");
+  /* Het tabblad Studenten rekent met alle rijen: de student staat er nog, met zijn eigen cijfers. */
+  assert.strictEqual(C.studenten(D.studentRijen, C.leeg({ klas: "TST1A" })).length, N);
+  /* Export: op klasniveau alleen het aantal, zonder naam; per student een kolom Status. */
+  const kl = cellen(kaal(x.DashExport.klasniveau(D, C.leeg())));
+  assert.ok(kl.some((c) => /^2 studenten zijn in het dashboard gemarkeerd als langdurig ziek of gaat stoppen/.test(c))); assert.ok(!kl.some((c) => GEHEIM.test(c)));
+  const som = kaal(x.DashExport.perStudent(D, C.leeg({ klas: "TST1A" })))[1][1];
+  assert.deepStrictEqual(som[0].slice(0, 3), ["Naam", "Stamnummer", "Status"]);
+  assert.deepStrictEqual(som.slice(1).map((r) => r[2]).filter(Boolean).sort(), ["Gaat stoppen (telt niet mee op klasniveau)", "Langdurig ziek (telt niet mee op klasniveau)"]);
+  /* De status wordt alleen bewaard met de klas (Lokaal bewaren), en blijft staan bij verversen. */
+  const app = lees("dashboard/app.js");
+  assert.match(app, /if \(this\.inst\.bewaren\) \{ try \{ await DashOpslag\.zet\(pk\.klas, pk,/); assert.match(app, /if \(oud && oud\.status\) pakket\.status = /);
+  assert.ok(!/storage\.(sync|local)/.test(app), "de status staat niet in chrome.storage");
+});

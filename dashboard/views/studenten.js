@@ -54,7 +54,8 @@
     });
   }
 
-  function paneel(D, sid) {
+  /* Het detail komt meteen in `ouder` te staan: de grafiek erin meet zijn breedte bij het tekenen. */
+  function paneel(D, sid, ouder) {
     const ps = D.calc.perStudent().get(sid), st = D.D.studenten.find((s) => s.sid === sid);
     if (!ps || !st) return null;
     const det = C.studentDetail(ps.rijen), t = det.totaal, u = C.ongeoorloofdUren(ps.alle).max;
@@ -65,6 +66,13 @@
       h("div", { class: "cijfers" }, [["Aanwezig", `${C.pct(t.pct)} (${t.aanwezig} van ${t.lessen} lessen)`], ["Ongeoorloofd", t.ongeoorloofd], ["Ziek", t.ziek], ["Geoorloofd", t.geoorloofd], ["Te laat", t.te_laat], ["Ziek na eerdere aanwezigheid", t.ziek_na],
         ["Meeste uren ongeoorloofd in 4 weken", u ? `${String(Math.round(u.uren * 10) / 10).replace(".", ",")} uur` : "—"]].map(([k, v]) => h("span", {}, [k + ": ", h("b", { text: String(v) })]))),
     ]);
+    const kaart = h("div", { class: "kaart", id: "student-detail", role: "region", "aria-label": `Details van ${D.naam(sid)}`, tabindex: "-1" }, el);
+    ouder.appendChild(kaart);
+    /* Status: langdurig ziek of gaat stoppen. Zo'n student telt niet mee in de cijfers van de klas. */
+    const status = h("select", { id: "student-status", "aria-label": `Status van ${D.naam(sid)}`, onchange: () => D.zetStatus(sid, status.value) }, [new Option("Telt mee", ""), ...Object.entries(DashData.STATUS).map(([k, n]) => new Option(n, k))]);
+    status.value = st.status || "";
+    el.appendChild(h("div", { class: "status-rij geen-print" }, [h("label", {}, ["Status", status]),
+      h("span", { class: "muted", text: st.status ? "Telt niet mee in de cijfers van de klas (Overzicht, Klassen, Vakken, Samenhang, Weekrooster en de export op klasniveau). De eigen cijfers hieronder blijven staan." : "Zet een student op langdurig ziek of gaat stoppen om hem niet mee te tellen in de cijfers van de klas." })]));
     if (!st.opgehaald) el.appendChild(h("p", { class: "melding fout", text: "Van deze student waren de gegevens niet op te halen." }));
     el.appendChild(h("h3", { text: "Signaleringen" }));
     if (ps.signalen.length) el.appendChild(h("div", { class: "signalen" }, ps.signalen.map((s) => U.signaal(s))));
@@ -72,7 +80,7 @@
     weekverloop(el, det);
     const twee = h("div", { class: "detail-twee" }), a = h("div"), b = h("div");
     dagUur(a, det); vakken(b, det); twee.append(a, b); el.appendChild(twee);
-    return h("dna-card", { id: "student-detail", role: "region", "aria-label": `Details van ${D.naam(sid)}`, tabindex: "-1" }, el);   // de indeling staat op het vak in de kaart
+    return kaart;
   }
 
   Dash.view({ id: "studenten", titel: "Studenten", weekverloop, teken(sec, D) {
@@ -82,7 +90,7 @@
     sec.appendChild(h("p", { class: "muted", text: "Per student tellen alle eigen lessen die doorgingen en niet op afspraak waren. Klik op een student voor het detail. Dit tabblad bevat namen en is voor begeleiding: let op bij scherm delen of presenteren." }));
 
     const zoekIn = h("input", { type: "search", placeholder: "Zoek op naam of klas", "aria-label": "Studenten zoeken", value: zoek });
-    const soortSel = h("select", { "aria-label": "Filter op signalering" }, [new Option("Alle studenten", ""), new Option("Met een signalering (Let op of Opvallend)", "*"), ...Object.entries(SOORT).map(([k, n]) => new Option(n, k))]);
+    const soortSel = h("select", { "aria-label": "Filter op signalering" }, [new Option("Alle studenten", ""), new Option("Met een signalering (Let op of Opvallend)", "*"), new Option("Langdurig ziek of gaat stoppen", "status"), ...Object.entries(SOORT).map(([k, n]) => new Option(n, k))]);
     soortSel.value = D.studentSoort || "";
     const teller = h("span", { class: "muted", role: "status", "aria-live": "polite" });
     sec.appendChild(h("div", { class: "controls geen-print" }, [h("label", {}, ["Zoeken", zoekIn]), h("label", {}, ["Signalering", soortSel]), teller]));
@@ -95,10 +103,11 @@
     });
     hr.appendChild(h("th", { scope: "col", text: "Per week" })); hr.appendChild(h("th", { scope: "col", text: "Signaleringen" }));
 
+    const statusVan = new Map(D.D.studenten.map((s) => [s.sid, s.status]));
     const vulTabel = () => {
       const q = zoek.trim().toLowerCase(), soort = soortSel.value;
-      const rijen = alle.map((s) => ({ ...s, naam: D.naam(s.sid), signalen: (per.get(s.sid) || { signalen: [] }).signalen }))
-        .filter((s) => (!q || s.naam.toLowerCase().includes(q) || s.klas.toLowerCase().includes(q)) && (!soort || (soort === "*" ? s.signalen.some((x) => x.ernst !== "positief") : s.signalen.some((x) => x.soort === soort))))
+      const rijen = alle.map((s) => ({ ...s, naam: D.naam(s.sid), status: statusVan.get(s.sid) || "", signalen: (per.get(s.sid) || { signalen: [] }).signalen }))
+        .filter((s) => (!q || s.naam.toLowerCase().includes(q) || s.klas.toLowerCase().includes(q)) && (!soort || (soort === "status" ? !!s.status : soort === "*" ? s.signalen.some((x) => x.ernst !== "positief") : s.signalen.some((x) => x.soort === soort))))
         .sort((a, b) => { const x = a[sorteer], y = b[sorteer]; return ((x == null) - (y == null)) || (sorteer === "naam" ? x.localeCompare(y, "nl") : (x - y)) * richting || a.naam.localeCompare(b.naam, "nl"); });
       teller.textContent = `${rijen.length} van ${alle.length} studenten`;
       tb.replaceChildren();
@@ -106,6 +115,7 @@
         const tr = tb.insertRow(); tr.className = "klik" + (D.student === s.sid ? " sel" : ""); tr.dataset.sid = s.sid;
         const kies = () => { D.student = D.student === s.sid ? null : s.sid; D.tekenTab("studenten"); const d = D.wortel.getElementById("student-detail"); if (d) { d.scrollIntoView({ block: "nearest", behavior: "smooth" }); d.focus({ preventScroll: true }); } };
         const td = tr.insertCell(); td.appendChild(h("button", { type: "button", class: "rijknop", text: s.naam, "aria-expanded": String(D.student === s.sid), onclick: (e) => { e.stopPropagation(); kies(); } })); td.appendChild(h("span", { class: "sub", text: `${s.klas} · ${s.lessen} lessen` }));
+        if (s.status) td.appendChild(h("span", { class: "merk status", title: "Telt niet mee in de cijfers van de klas", text: DashData.STATUS[s.status] }));
         tr.addEventListener("click", kies);
         const p = U.num(tr, C.pct(s.pct)); p.classList.add(C.toon(s.pct));
         U.num(tr, C.pt(s.trend), s.trend == null ? "" : s.trend < -0.05 ? "down" : s.trend > 0.05 ? "up" : "");
@@ -120,8 +130,7 @@
     soortSel.addEventListener("change", () => { D.studentSoort = soortSel.value; vulTabel(); });
     vulTabel();
     wrap.appendChild(t);
-    const det = D.student ? paneel(D, D.student) : null;
-    if (det) sec.appendChild(det);
+    if (D.student) paneel(D, D.student, sec);
     sec.appendChild(wrap);
   } });
 })();

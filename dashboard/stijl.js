@@ -42,6 +42,8 @@ button, select, input { font-family: inherit; }
 select, input[type="date"], input[type="search"] { height: 36px; padding: 0 10px; border: 1px solid var(--dt-line); border-radius: var(--r); background: var(--kaart); color: var(--dt-fg); font-size: 14px; color-scheme: light dark; }
 :focus-visible { outline: 2px solid var(--dt-accent); outline-offset: 1px; }
 dna-card { display: block; min-width: 0; }
+/* Een eigen kaart in de vorm van Magisters kaart, voor wat direct bij het tekenen gemeten moet worden (grafieken). */
+.kaart { min-width: 0; background: var(--kaart); border: 1px solid var(--dt-line); border-radius: var(--rl); padding: 16px; box-shadow: var(--sl-elevation-shadow-sm, 0 2px 4px rgba(34,34,34,.08)); }
 /* Buiten Magister (of als een onderdeel niet is opgebouwd) zien de kaarten en knoppen er toch als zodanig uit. */
 dna-card:not(:defined) { background: var(--kaart); border: 1px solid var(--dt-line); border-radius: var(--rl); padding: 16px; }
 dna-button { cursor: pointer; }
@@ -165,6 +167,9 @@ table.lijst td.num.h0, table.lijst td.num.h1, table.lijst td.num.h2, table.lijst
 .detail { display: flex; flex-direction: column; gap: 8px; }
 .detail-kop { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
 .detail-kop h2 { margin: 0; }
+.status-rij { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.status-rij label { display: inline-flex; gap: 8px; align-items: center; font-weight: 600; }
+.merk.status { border-color: var(--as); color: var(--dt-muted); background: var(--vlak); }
 .kop-knoppen { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .detail-twee { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
 .cijfers { display: flex; flex-wrap: wrap; gap: 6px 18px; }
@@ -212,7 +217,8 @@ legend { font-size: 13px; color: var(--dt-muted); padding: 0 4px; }
 :host(.print) section.blad + section.blad { break-before: page; }
 :host(.print) :is(.heat-wrap, .tabel-wrap) { overflow: visible; }
 :host(.print) :is(table.heat th.rh, table.heat td.rh) { position: static; background: #fff; }
-:host(.print) :is(.sig, dna-card.kpi, dna-card.grafiek) { break-inside: avoid; }
+:host(.print) :is(.sig, dna-card.kpi, .grafiek) { break-inside: avoid; }
+:host(.print) .kaart { box-shadow: none; }
 :host(.print) :is(.h0, .h1, .h2, .h3, .hk, .g1, .g2, .g3, .g4, .blk, .sw, .balkje i, svg, svg *) { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 :host(.print) .chart svg { max-width: 100%; height: auto; }
 .gesprek { font-size: 11pt; line-height: 1.4; color: #111; width: 680px; }
@@ -234,11 +240,12 @@ ui-view.dt-ad-open > mg-att-tiles { display: none !important; }
 #dt-adp dna-page-header { --_padding-block: .5rem 1rem; --padding-block: .5rem 1rem; }
 #dt-adp dna-tabs { display: block; } #dt-adp dna-tab { width: 100%; justify-self: stretch; } #dt-adp dna-tab:not([selected]) { display: none; }
 #dt-adp .dt-ad-acties { display: inline-flex; gap: 8px; align-items: center; }
-#dt-ad-print { display: none; }
+/* Het vak voor de afdruk staat op het scherm buiten beeld (niet verborgen), zodat de grafieken hun breedte meten. */
+#dt-ad-print { position: absolute; left: -10000px; top: 0; width: 680px; }
 @media print {
   @page { size: A4; margin: 14mm; }
   html[data-dt-ad-print], html[data-dt-ad-print] body { height: auto !important; min-height: 0 !important; overflow: visible !important; background: #fff !important; }
   html[data-dt-ad-print] body > :not(#dt-ad-print) { display: none !important; }
-  html[data-dt-ad-print] #dt-ad-print { display: block !important; position: static !important; }
+  html[data-dt-ad-print] #dt-ad-print { display: block !important; position: static !important; width: auto !important; }
 }
 `;

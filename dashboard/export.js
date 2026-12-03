@@ -30,14 +30,15 @@ var DashExport = (() => {
   /* 1. Klasniveau: één blad per tabblad, voor de huidige selectie. Geen namen en geen stamnummers. */
   function klasniveau(D, p, nu = Date.now()) {
     const L = D.lesmomenten, wk = C.weken(L, p), k = C.kpi(wk), kw = C.klasweek(L, p), kt = C.klastotaal(kw, D.klassen), rw = C.rijweek(L, p);
-    const et = C.eigentrend(L, p), ov = C.overgangen(L, p), dp = C.dagparen(L, p), sg = C.samenGemist(D.studentRijen, p);
+    const et = C.eigentrend(L, p), ov = C.overgangen(L, p), dp = C.dagparen(L, p), sg = C.samenGemist(D.telRijen || D.studentRijen, p);
     const sig = C.signalenInSelectie(C.signalen(kw, et, ov, dp, p), p), groot = (r) => r.gem_lln == null || r.gem_lln >= C.GROEP_MIN;
     const bladen = [];
     bladen.push(["Toelichting", kopBlad(D, p, "Aanwezigheid op klasniveau", [
       ["Dit bestand bevat alleen cijfers per klas, vak en lesmoment. Er staan geen namen of stamnummers van studenten in."],
       [`Groepjes van minder dan ${C.GROEP_MIN} studenten zijn weggelaten.`],
       ["Percentages zijn aanwezig (inclusief te laat) gedeeld door de lessen die meetellen. Lessen op afspraak, vrijgestelde studenten en vervallen lessen tellen niet mee."],
-      ["Trend = laatste drie weken min de eerste drie lesweken, in procentpunt."]], nu)]);
+      ["Trend = laatste drie weken min de eerste drie lesweken, in procentpunt."],
+      ...((n) => (n ? [[`${n} student${n === 1 ? " is" : "en zijn"} in het dashboard gemarkeerd als langdurig ziek of gaat stoppen en ${n === 1 ? "telt" : "tellen"} in dit bestand niet mee.`]] : []))(D.klassen.filter((k) => inKlas(k, p)).reduce((s, k) => s + (k.tellen_niet_mee || 0), 0))], nu)]);
     bladen.push(["Overzicht", [
       ["Kerncijfer", "Waarde", "Weken"],
       ...(k ? [["Aanwezig %, hele selectie", P(k.totaal_pct), ""], ["Aanwezig %, eerste lesweken", P(k.begin_pct), k.begin_weken], ["Aanwezig %, laatste weken", P(k.eind_pct), k.eind_weken], ["Verschil (procentpunt)", PT(k.delta), ""],
@@ -77,12 +78,13 @@ var DashExport = (() => {
     return bladen;
   }
 
+  const STATUS = { ziek: "Langdurig ziek", stopt: "Gaat stoppen" };   // zelfde namen als DashData.STATUS
   const REG = { aanwezig: "Aanwezig", te_laat: "Te laat", ziek: "Ziek", geoorloofd: "Absent geoorloofd", ongeoorloofd: "Absent ongeoorloofd", uitgestuurd: "Uitgestuurd", vrijgesteld: "Vrijgesteld", vervallen: "Vervallen" };
   /* 2. Per student, met namen en stamnummers: een samenvatting en alle lesmomenten. */
   function perStudent(D, p, nu = Date.now()) {
     const st = new Map(D.studenten.map((s) => [s.sid, s]));
-    const wie = (sid) => { const s = st.get(sid) || {}; return [s.naam || "", s.stam || ""]; };
-    const wieKop = ["Naam", "Stamnummer"];
+    const wie = (sid) => { const s = st.get(sid) || {}; return [s.naam || "", s.stam || "", s.status ? STATUS[s.status] + " (telt niet mee op klasniveau)" : ""]; };
+    const wieKop = ["Naam", "Stamnummer", "Status"];
     const basis = new Map(C.groepen(C.studentBasis(D.studentRijen, p), (r) => r.sid)), alles = new Map(C.groepen(C.studentAlles(D.studentRijen, p), (r) => r.sid));
     const som = [[...wieKop, "Klas", "Lessen", "Aanwezig", "Aanwezig %", "Trend (procentpunt)", "Ongeoorloofd", "Ziek", "Geoorloofd", "Te laat", "Ziek na eerdere aanwezigheid", "Meeste uren ongeoorloofd in 4 weken", "Signaleringen"]];
     for (const s of C.studenten(D.studentRijen, p)) {

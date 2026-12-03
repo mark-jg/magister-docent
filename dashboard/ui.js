@@ -112,14 +112,22 @@ var DashUI = (() => {
     const chart = h("div", { class: "chart", role: "img", "aria-label": label });
     const legenda = h("div", { class: "legend" });
     const kn = knop("Grafiek kopiëren", () => kopieer(chart, kn), { klein: true, stil: true, class: "kopieer", title: "Kopieert deze grafiek als afbeelding (PNG) naar het klembord" });
-    ouder.appendChild(h("dna-card", { class: "grafiek" }, [h("div", { class: "grafiek-kop" }, [h(niveau, { text: titel }), kn]), uitleg ? h("p", { class: "muted", text: uitleg }) : null, legenda, chart]));
+    /* Een eigen kaart (geen dna-card): Magisters kaart bouwt zijn binnenkant pas na het tekenen op, en dan is de
+     * breedte van de grafiek nog niet te meten. */
+    ouder.appendChild(h("div", { class: "kaart grafiek" }, [h("div", { class: "grafiek-kop" }, [h(niveau, { text: titel }), kn]), uitleg ? h("p", { class: "muted", text: uitleg }) : null, legenda, chart]));
     return { chart, legenda };
   }
   const staal = (kleur, tekst, soort = "") => h("span", {}, [h("i", { class: "sw " + soort, style: soort === "streep" ? "" : `background:${kleur}` }), tekst]);
 
+  /* De breedte waarop een grafiek getekend wordt. Is het vak zelf (nog) niet te meten, dan die van het dichtstbijzijnde
+   * vak eromheen dat wel een breedte heeft. */
+  function breedte(el) {
+    for (let n = el; n; n = n.parentNode instanceof ShadowRoot ? n.parentNode.host : n.parentElement) if (n.clientWidth > 0) return n === el ? n.clientWidth : n.clientWidth - 34;
+    return 0;
+  }
   /* Kader met een x-as van weken (zoals in het eerdere dashboard). */
   function kader(el, weken, H) {
-    const W = Math.max(280, el.clientWidth), m = { l: 38, r: 12, t: 12, b: 26 };
+    const W = Math.max(280, breedte(el)), m = { l: 38, r: 12, t: 12, b: 26 };
     const svg = d3.select(el).append("svg").attr("width", W).attr("height", H).attr("viewBox", `0 0 ${W} ${H}`);
     const x = d3.scalePoint(weken.map((w) => w.maandag), [m.l + 10, W - m.r - 10]);
     const stap = Math.max(1, Math.ceil(weken.length / Math.floor((W - m.l) / 30)));
@@ -191,5 +199,5 @@ var DashUI = (() => {
   }
   const nl = (ms, metTijd = false) => new Date(ms).toLocaleDateString("nl-NL", { day: "numeric", month: "short", year: "numeric", ...(metTijd ? { hour: "2-digit", minute: "2-digit" } : {}) });
 
-  return { KLEIN, h, knop, schaduw, tip, metTip, cel, heat, wekenVan, lijst, twee, num, grafiek, staal, kader, yAs, sparkline, losseSvg, svgNaarPng, kopieer, leegte, signaal, nl };
+  return { KLEIN, h, knop, schaduw, breedte, tip, metTip, cel, heat, wekenVan, lijst, twee, num, grafiek, staal, kader, yAs, sparkline, losseSvg, svgNaarPng, kopieer, leegte, signaal, nl };
 })();

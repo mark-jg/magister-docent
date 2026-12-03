@@ -16,7 +16,7 @@ var Dash = (() => {
   const $ = (id) => (Dash.wortel ? Dash.wortel.getElementById(id) : null);
   const ROUTE = "aanwezigdash";
 
-  const D0 = { klassen: [], studenten: [], studentRijen: [], lesmomenten: [], vervallen: [], controles: [] };
+  const D0 = { klassen: [], studenten: [], studentRijen: [], telRijen: [], lesmomenten: [], vervallen: [], controles: [] };
   const Dash = {
     views: [], pakketten: new Map(), D: D0, p: C.leeg(), actief: "overzicht", inst: { ...DashOpslag.STANDAARD }, bewaard: new Map(), student: null, _memo: new Map(),
     pagina: null, wortel: null,   // de pagina in Magister (section#dt-adp) en de shadow root met de inhoud
@@ -40,7 +40,7 @@ var Dash = (() => {
         eigentrend: () => r("eigentrend", () => C.eigentrend(D.lesmomenten, p)),
         overgangen: () => r("overgangen", () => C.overgangen(D.lesmomenten, p)),
         dagparen: () => r("dagparen", () => C.dagparen(D.lesmomenten, p)),
-        samenGemist: () => r("samenGemist", () => C.samenGemist(D.studentRijen, p)),
+        samenGemist: () => r("samenGemist", () => C.samenGemist(D.telRijen, p)),
         signalen: () => r("signalen", () => C.signalen(me.klasweek(), me.eigentrend(), me.overgangen(), me.dagparen(), p)),
         studenten: () => r("studenten", () => C.studenten(D.studentRijen, p)),
         /* Per student de rijen in het filter, alle rijen (voor de uren) en de signaleringen. */
@@ -65,6 +65,18 @@ var Dash = (() => {
     async zetKlas(pakket) {
       this.pakketten.set(pakket.klas, pakket);
       if (this.inst.bewaren) { try { await DashOpslag.zet(pakket.klas, pakket); this.bewaard.set(pakket.klas, Date.now()); } catch (e) { DT.toast(`Lokaal bewaren lukte niet: ${e.message || e}`, "err", 6000); } }
+      await this.herbouw();
+    },
+    /* Status van een student: "" (telt mee), "ziek" (langdurig ziek) of "stopt" (gaat stoppen). Staat bij de klas
+     * (pakket.status, op het Magister-id) en wordt alleen bewaard als "Lokaal bewaren" aan staat, met dezelfde
+     * bewaartermijn als de klas. Het is een gezondheidsgegeven: het gaat nergens anders heen. */
+    async zetStatus(sid, status) {
+      const st = this.D.studenten.find((s) => s.sid === sid), pk = st && this.pakketten.get(st.klas);
+      if (!pk || !(status === "" || status in DashData.STATUS)) return;
+      const nieuw = { ...(pk.status || {}) };
+      if (status) nieuw[String(st.id)] = status; else delete nieuw[String(st.id)];
+      pk.status = nieuw;
+      if (this.inst.bewaren) { try { await DashOpslag.zet(pk.klas, pk, this.bewaard.get(pk.klas) || Date.now()); } catch (e) { DT.toast(`Lokaal bewaren lukte niet: ${e.message || e}`, "err", 6000); } }
       await this.herbouw();
     },
     async verwijderKlas(klas) {
@@ -280,7 +292,7 @@ var Dash = (() => {
       $("klassenTitel").textContent = `Klassen in dit dashboard (${D.klassen.length})`;
       $("klassen").replaceChildren(...D.klassen.map((kl) => h("tr", {}, [
         h("td", {}, h("b", { text: kl.klas })),
-        h("td", { class: "num" }, [String(kl.studenten), " ", mis(kl)]),
+        h("td", { class: "num" }, [String(kl.studenten), kl.tellen_niet_mee ? h("span", { class: "sub", title: "Langdurig ziek of gaat stoppen: tellen niet mee in de cijfers van de klas. In te stellen op het tabblad Studenten.", text: `${kl.tellen_niet_mee} ${kl.tellen_niet_mee === 1 ? "telt" : "tellen"} niet mee` }) : null, " ", mis(kl)]),
         h("td", { text: `${U.nl(kl.van)} t/m ${U.nl(kl.tot_en_met)}` }),
         h("td", { class: "muted", text: U.nl(kl.opgehaald, true) }),
         h("td", { class: "acties geen-print" }, [
@@ -408,6 +420,9 @@ var Dash = (() => {
       }
       DT.taak("aanwezigdash", null);
       pakket.lopend = lopend; pakket.tot_gevraagd = tot.getTime();
+      /* Bij verversen blijft de status van de studenten (langdurig ziek, gaat stoppen) staan. */
+      const oud = this.pakketten.get(klas);
+      if (oud && oud.status) pakket.status = Object.fromEntries(Object.entries(oud.status).filter(([id]) => pakket.studenten.some((s) => String(s.id) === id)));
       await this.zetKlas(pakket);
       DT.toast(`${klas}: ${pakket.studenten.length} leerlingen opgehaald`, "ok");
     },
@@ -436,6 +451,7 @@ var Dash = (() => {
         `Op klasniveau worden groepjes van minder dan ${C.GROEP_MIN} studenten niet getoond: de cel blijft leeg (gearceerd).`,
         "Tabblad Studenten: per student tellen alle eigen lessen die doorgingen, niet op afspraak waren en waarvoor de student niet was vrijgesteld, ook lessen bij een andere groep. Het percentage van een student kan daardoor iets afwijken van zijn aandeel in het klascijfer.",
         `Signaleringen per student: afglijden (laatste ${D.trendWeken} weken minstens ${D.afglijdenPt} procentpunt lager dan de eerste ${D.trendWeken} lesweken), dagdeel overslaan (in minstens ${D.dagdeelWeken} weken; middag = lessen vanaf ${D.middagVanaf}), ziek na aanwezigheid (minstens ${D.ziekNaKeer} keer in de laatste ${D.ziekNaWeken} weken), vak vermijden (minstens ${D.vakPt} procentpunt vaker gemist dan de andere vakken, bij minstens ${D.vakLessen} lessen), vaak te laat (minstens ${Math.round(D.teLaatAandeel * 100)}% van de bijgewoonde lessen in de laatste ${D.teLaatWeken} weken), veel ongeoorloofd verzuim (${D.ongeoorloofdUren} uur of meer in ${D.ongeoorloofdWeken} aaneengesloten weken, geteld over alle lessen) en herstel (laatste ${D.trendWeken} weken minstens ${D.herstelPt} procentpunt hoger dan de ${D.trendWeken} weken daarvoor). De drempels staan bovenaan dashboard/calc.js.`,
+        "Status per student (tabblad Studenten, in het detail): een student die je op langdurig ziek of gaat stoppen zet, telt niet mee in de cijfers op klasniveau (Overzicht, Signaleringen, Klassen, Vakken en docenten, Vak per klas, Samenhang, Weekrooster en de export op klasniveau). Op het tabblad Studenten blijft hij staan, met zijn eigen cijfers. De status geldt voor de hele periode, blijft staan bij verversen en wordt alleen bewaard als \"Lokaal bewaren\" aan staat.",
         "De extensie kent de leeftijd van studenten niet: bij veel ongeoorloofd verzuim controleer je zelf of de student kwalificatieplichtig is.",
       ].map((t) => h("li", { text: t })));
     },

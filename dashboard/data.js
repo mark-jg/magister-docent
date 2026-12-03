@@ -99,15 +99,24 @@ var DashData = (() => {
 
   /* ---------- samenvoegen ---------- */
   /* Van de pakketten (één per klas, zoals het Magister-tabblad ze stuurt) naar de rijen voor calc.js.
-   * Geeft { klassen, studenten, studentRijen, lesmomenten, vervallen, controles }. Namen staan alleen in `studenten`. */
+   * Geeft { klassen, studenten, studentRijen, telRijen, lesmomenten, vervallen, controles }. Namen staan alleen in
+   * `studenten`.
+   *
+   * Status per student (pakket.status: { [id]: "ziek" | "stopt" }): een student die langdurig ziek is of gaat
+   * stoppen telt niet mee in de cijfers op klasniveau. Zijn rijen staan wel in studentRijen (het tabblad Studenten
+   * en de export met namen laten hem zien), niet in telRijen, waar de lesmomenten en "samen gemist" uit komen. */
+  const STATUS = { ziek: "Langdurig ziek", stopt: "Gaat stoppen" };
+  const statusVan = (pk, id) => { const s = pk.status && pk.status[String(id)]; return Object.prototype.hasOwnProperty.call(STATUS, s) ? s : ""; };
   function bouw(pakketten, C = globalThis.DashCalc) {
-    const klassen = [], studenten = [], rijen = [], controles = [];
+    const klassen = [], studenten = [], rijen = [], controles = [], uit = new Set();
     for (const pk of pakketten.slice().sort((a, b) => String(a.klas).localeCompare(String(b.klas), "nl", { numeric: true }))) {
       const klas = pk.klas, opleiding = C.opleidingVan(klas), sids = [];
       pk.studenten.forEach((s, i) => {
         const sid = `${klas}#${i + 1}`;   // een volgnummer: in de rijen staat zo geen stamnummer of Magister-id
         sids.push(sid);
-        studenten.push({ sid, klas, opleiding, naam: s.naam, stam: s.stam, id: s.id, opgehaald: !!s.totaal });
+        const status = statusVan(pk, s.id);
+        if (status) uit.add(sid);
+        studenten.push({ sid, klas, opleiding, naam: s.naam, stam: s.stam, id: s.id, opgehaald: !!s.totaal, status });
       });
       const les = pk.lessen.map(([sleutel, id, b, e, periode, vakcode, vaknaam, docentcode, docentnaam, opAfspraak]) => {
         const begin = new Date(b), einde = new Date(e), v = C.vakInfo(vakcode, vaknaam);
@@ -116,18 +125,21 @@ var DashData = (() => {
       });
       for (const [si, li, reg] of pk.regs) rijen.push({ sid: sids[si], klas, opleiding, ...les[li], vervallen: reg === "vervallen", reg, ziek_na: false });
       const [jaar] = /\d/.exec(klas) || [""];
-      klassen.push({ klas, opleiding, leerjaar: jaar, studenten: pk.studenten.length, niet_opgehaald: pk.studenten.filter((s) => !s.totaal).length, opgehaald: pk.opgehaald, van: pk.van, tot_en_met: pk.tot, versie: pk.versie || "", info: pk.info || {} });
+      const niet = pk.studenten.filter((s) => statusVan(pk, s.id)).length;
+      klassen.push({ klas, opleiding, leerjaar: jaar, studenten: pk.studenten.length, tellen_niet_mee: niet, niet_opgehaald: pk.studenten.filter((s) => !s.totaal).length, opgehaald: pk.opgehaald, van: pk.van, tot_en_met: pk.tot, versie: pk.versie || "", info: pk.info || {} });
     }
     const studentRijen = C.metZiekNa(rijen);
-    const { lesmomenten, vervallen } = C.lesmomentenVan(studentRijen, klassen);
+    const telRijen = uit.size ? studentRijen.filter((r) => !uit.has(r.sid)) : studentRijen;
+    /* Een klasles is een les met genoeg studenten van de klas die meetellen. */
+    const { lesmomenten, vervallen } = C.lesmomentenVan(telRijen, klassen.map((k) => ({ klas: k.klas, studenten: k.studenten - k.tellen_niet_mee })));
     for (const pk of pakketten) {
-      const c = C.controle(lesmomenten.filter((m) => m.klas === pk.klas), pk.studenten.map((s) => s.totaal).filter(Boolean));
+      const c = C.controle(lesmomenten.filter((m) => m.klas === pk.klas), pk.studenten.filter((s) => !statusVan(pk, s.id)).map((s) => s.totaal).filter(Boolean));
       const m = pk.check || { ok: true, verschillen: [] };
       controles.push({ klas: pk.klas, ok: c.ok && m.ok, verschillen: c.verschillen, magister: m.verschillen || [] });
     }
-    return { klassen, studenten, studentRijen, lesmomenten, vervallen, controles };
+    return { klassen, studenten, studentRijen, telRijen, lesmomenten, vervallen, controles };
   }
 
-  return { bouw, ymd };
+  return { bouw, ymd, STATUS, statusVan };
 })();
 if (typeof module !== "undefined") module.exports = { DashOpslag, DashData };

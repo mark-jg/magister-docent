@@ -13,7 +13,7 @@
     const { chart } = U.grafiek(sec, { titel: "Eigen trend per vak", label: `Staafdiagram van de eigen trend van ${rijen.length} vakken, in procentpunt per week ten opzichte van de klas. Sterkste daling: ${rijen[0].rij}, ${pt1(rijen[0].helling_pt)} per week.`,
       uitleg: "Stijgt of daalt de opkomst bij dit vak sneller dan bij de andere lessen van dezelfde klas? In procentpunt per week; links is sneller leeglopen." });
     chart.style.position = "relative";
-    const W = Math.max(280, chart.clientWidth), rh = 22, m = { l: Math.min(230, W * 0.45), r: 44, t: 6, b: 22 }, H = m.t + m.b + rijen.length * rh, T = U.tip(chart);
+    const W = Math.max(280, U.breedte(chart)), rh = 22, m = { l: Math.min(230, W * 0.45), r: 44, t: 6, b: 22 }, H = m.t + m.b + rijen.length * rh, T = U.tip(chart);
     const svg = d3.select(chart).append("svg").attr("width", W).attr("height", H).attr("viewBox", `0 0 ${W} ${H}`);
     const top = Math.max(1, d3.max(rijen, (r) => Math.abs(r.helling_pt))), x = d3.scaleLinear([-top, top], [m.l, W - m.r]).nice();
     svg.append("g").attr("transform", `translate(0,${H - m.b})`).call(d3.axisBottom(x).ticks(5)).call((g) => g.select(".domain").remove()).call((g) => g.selectAll("line").attr("y2", -(H - m.b - m.t)).style("stroke", "var(--raster)"));
