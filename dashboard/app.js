@@ -166,17 +166,23 @@ var Dash = (() => {
       return h("div", { class: "ad" }, [
         h("p", { class: "lead", id: "lead" }),
         h("div", { id: "waarschuwingen", role: "status", "aria-live": "polite" }),
-        h("div", { class: "klassen", id: "klassen", "aria-label": "Klassen in dit dashboard" }),
+        h("dna-card", { id: "klassenkaart", hidden: true }, h("details", { class: "klassen", open: true }, [
+          h("summary", { id: "klassenTitel", text: "Klassen in dit dashboard" }),
+          h("div", { class: "tabel-wrap" }, h("table", { class: "lijst" }, [
+            h("thead", {}, h("tr", {}, [h("th", { scope: "col", text: "Klas" }), h("th", { scope: "col", class: "num", text: "Studenten" }), h("th", { scope: "col", text: "Periode" }), h("th", { scope: "col", text: "Opgehaald" }), h("th", { scope: "col", class: "geen-print" }, h("span", { class: "sr", text: "Acties" }))])),
+            h("tbody", { id: "klassen" })])),
+        ])),
         h("dna-card", { class: "leeg", id: "leeg", hidden: true }, [
           h("h2", { text: "Nog geen klassen" }),
           h("p", {}, ["Kies ", h("b", { text: "Klas toevoegen" }), " (rechtsboven) om de aanwezigheid van een klas op te halen. Dat gaat met je eigen sessie, hier in Magister; per leerling duurt het ongeveer een seconde."]),
           h("p", { class: "muted", style: "margin-top:8px", text: "De gegevens staan alleen in het geheugen van dit Magister-tabblad. Herlaad of sluit je het, dan zijn ze weg (tenzij je onderaan \"Lokaal bewaren op deze computer\" aanzet)." }),
         ]),
         h("div", { id: "inhoud", hidden: true }, [
-          h("dna-card", { class: "filters", id: "filters", role: "group", "aria-label": "Filters" }, [
+          /* Magisters kaart heeft een eigen binnenkant: de indeling staat daarom op een eigen vak in de kaart. */
+          h("dna-card", { id: "filters", role: "group", "aria-label": "Filters" }, h("div", { class: "filters" }, [
             ...Object.keys(NAMEN).map((f) => h("label", {}, [f[0].toUpperCase() + f.slice(1), h("select", { id: "f-" + f, "aria-label": f[0].toUpperCase() + f.slice(1), onchange: (e) => this.zet({ [f]: e.target.value }) })])),
             U.knop("Alles tonen", () => this.zet({ opleiding: "", klas: "", periode: "", docent: "", vak: "" }), { stil: true }),
-          ]),
+          ])),
           h("div", { class: "chips", id: "chips", "aria-label": "Actieve filters" }),
           h("div", { class: "print-kop", id: "printKop", "aria-hidden": "true" }),
           h("div", { id: "bladen" }, h("section", { class: "blad", id: "blad" })),
@@ -266,21 +272,31 @@ var Dash = (() => {
       const D = this.D, k = this.pakketten.size ? this.calc.kpi() : null, inst = this.inst;
       $("lead").textContent = !this.pakketten.size ? "" : !k ? "Geen klaslessen in deze selectie."
         : `In de huidige selectie is ${C.pct(k.totaal_pct)} van de lessen bezocht. In de laatste weken (${k.eind_weken || "—"}) was dat ${C.pct(k.eind_pct)}, ${C.pt(k.delta)} ten opzichte van de eerste lesweken.`;
-      $("klassen").replaceChildren(...D.klassen.map((kl) => h("div", { class: "klaskaart" }, [
-        h("b", { text: kl.klas }), h("span", { text: `${kl.studenten} studenten` }),
-        h("span", { class: "muted", text: `opgehaald ${U.nl(kl.opgehaald, true)} · ${U.nl(kl.van)} t/m ${U.nl(kl.tot_en_met)}` }),
-        h("span", { class: "acties geen-print" }, [
-          U.knop("Verversen", () => this.ververs(kl.klas), { klein: true, stil: true, "aria-label": `${kl.klas} verversen` }),
-          U.knop("Verwijderen", () => { if (confirm(`${kl.klas} uit het dashboard verwijderen?`)) this.verwijderKlas(kl.klas); }, { klein: true, stil: true, "aria-label": `${kl.klas} verwijderen` }),
+      /* De klassen: één compacte tabel. Een klas waarvan studenten niet op te halen waren krijgt daar een merkje. */
+      const mis = (kl) => (!kl.niet_opgehaald ? null : h("span", { class: "merk hoog", title: "Van deze studenten waren de gegevens niet op te halen; ze tellen niet mee. Ververs de klas om het opnieuw te proberen.",
+        text: kl.niet_opgehaald === kl.studenten ? "niets opgehaald" : `${kl.niet_opgehaald} niet opgehaald` }));
+      const tekstknop = (tekst, label, fn) => h("button", { type: "button", class: "tekstknop", text: tekst, "aria-label": label, onclick: fn });
+      $("klassenkaart").hidden = !D.klassen.length;
+      $("klassenTitel").textContent = `Klassen in dit dashboard (${D.klassen.length})`;
+      $("klassen").replaceChildren(...D.klassen.map((kl) => h("tr", {}, [
+        h("td", {}, h("b", { text: kl.klas })),
+        h("td", { class: "num" }, [String(kl.studenten), " ", mis(kl)]),
+        h("td", { text: `${U.nl(kl.van)} t/m ${U.nl(kl.tot_en_met)}` }),
+        h("td", { class: "muted", text: U.nl(kl.opgehaald, true) }),
+        h("td", { class: "acties geen-print" }, [
+          tekstknop("Verversen", `${kl.klas} verversen`, () => this.ververs(kl.klas)),
+          tekstknop("Verwijderen", `${kl.klas} verwijderen`, () => { if (confirm(`${kl.klas} uit het dashboard verwijderen?`)) this.verwijderKlas(kl.klas); }),
         ]),
       ])));
-      /* Waarschuwingen: de controle van de export, en studenten die niet op te halen waren. */
+      /* Waarschuwingen: de controle van de export, en klassen waarvan niets op te halen was. Een paar studenten die
+       * niet op te halen waren staan als merkje bij de klas. */
       const w = [];
       for (const c of D.controles) if (!c.ok) {
         const d = (c.verschillen.length ? c.verschillen.map((v) => `${v.kolom}: ${v.verschil > 0 ? "+" : ""}${v.verschil}`) : c.magister.map((v) => `${v.kolom}: ${v.totaal > 0 ? "+" : ""}${v.totaal} bij ${v.leerlingen} leerling${v.leerlingen === 1 ? "" : "en"}`)).join(", ");
         w.push(`Let op, ${c.klas}: de tellingen per lesmoment sluiten niet aan op de tellingen per leerling (${d}). De cijfers van deze klas kunnen daardoor iets afwijken; ververs de klas en meld het als het blijft.`);
       }
-      for (const kl of D.klassen) if (kl.niet_opgehaald) w.push(`${kl.klas}: van ${kl.niet_opgehaald} student${kl.niet_opgehaald === 1 ? "" : "en"} waren de gegevens niet op te halen; die ${kl.niet_opgehaald === 1 ? "telt" : "tellen"} niet mee. Ververs de klas om het opnieuw te proberen.`);
+      const geen = D.klassen.filter((kl) => kl.studenten && kl.niet_opgehaald === kl.studenten).map((kl) => kl.klas);
+      if (geen.length) w.push(`Van ${geen.join(", ")} ${geen.length === 1 ? "was" : "waren"} geen gegevens op te halen; ${geen.length === 1 ? "die klas telt" : "die klassen tellen"} niet mee. Ververs de klas om het opnieuw te proberen; blijft het zo, dan mag je de aanwezigheid van deze studenten in Magister mogelijk niet inzien.`);
       $("waarschuwingen").replaceChildren(...w.map((t) => h("div", { class: "melding fout", text: t })));
       /* Opslag */
       const tot = inst.bewaren && this.bewaard.size ? Math.min(...[...this.bewaard.values()].map((b) => b + inst.dagen * 864e5)) : null;
@@ -307,7 +323,7 @@ var Dash = (() => {
       this.sluitVenster();
       const host = h("div", { id: "dt-ad-venster" }), root = U.schaduw(host), v = { host, open: true };
       const weg = () => (opSluit ? opSluit() : this.sluitVenster());
-      const kaart = h("dna-card", { class: "modalin", role: "dialog", "aria-modal": "true", "aria-label": titel, tabindex: "-1" }, [h("h2", { text: titel }), ...[].concat(inhoud), h("div", { class: "knoppen" }, knoppen)]);
+      const kaart = h("dna-card", { class: "modalkaart", role: "dialog", "aria-modal": "true", "aria-label": titel, tabindex: "-1" }, h("div", { class: "modalin" }, [h("h2", { text: titel }), ...[].concat(inhoud), h("div", { class: "knoppen" }, knoppen)]));
       const laag = h("div", { class: "modal", onclick: (e) => { if (e.target === laag) weg(); } }, kaart);
       root.appendChild(laag);
       v.toets = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); weg(); } };

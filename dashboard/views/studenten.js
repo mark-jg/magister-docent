@@ -59,7 +59,7 @@
     if (!ps || !st) return null;
     const det = C.studentDetail(ps.rijen), t = det.totaal, u = C.ongeoorloofdUren(ps.alle).max;
     const sluit = U.knop("Sluiten", () => { D.student = null; D.tekenTab("studenten"); const r = D.wortel.querySelector(`tr[data-sid="${CSS.escape(sid)}"] button`); r && r.focus(); }, { klein: true, stil: true });
-    const el = h("dna-card", { class: "detail", id: "student-detail", role: "region", "aria-label": `Details van ${D.naam(sid)}`, tabindex: "-1" }, [
+    const el = h("div", { class: "detail" }, [
       h("div", { class: "detail-kop" }, [h("h2", { text: `${D.naam(sid)} · ${st.klas}` }), h("span", { class: "kop-knoppen geen-print" }, [
         U.knop("Gespreksoverzicht (A4)", () => DashExport.gesprek(sid), { klein: true, title: "Eén A4 om bij een gesprek met de student te gebruiken; opent het afdrukvenster" }), sluit])]),
       h("div", { class: "cijfers" }, [["Aanwezig", `${C.pct(t.pct)} (${t.aanwezig} van ${t.lessen} lessen)`], ["Ongeoorloofd", t.ongeoorloofd], ["Ziek", t.ziek], ["Geoorloofd", t.geoorloofd], ["Te laat", t.te_laat], ["Ziek na eerdere aanwezigheid", t.ziek_na],
@@ -72,7 +72,7 @@
     weekverloop(el, det);
     const twee = h("div", { class: "detail-twee" }), a = h("div"), b = h("div");
     dagUur(a, det); vakken(b, det); twee.append(a, b); el.appendChild(twee);
-    return el;
+    return h("dna-card", { id: "student-detail", role: "region", "aria-label": `Details van ${D.naam(sid)}`, tabindex: "-1" }, el);   // de indeling staat op het vak in de kaart
   }
 
   Dash.view({ id: "studenten", titel: "Studenten", weekverloop, teken(sec, D) {

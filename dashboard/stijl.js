@@ -54,11 +54,17 @@ dna-button[fill="clear"]:not(:defined) { border-color: transparent; background: 
 
 .schakel { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
 .inline { display: inline-flex; gap: 8px; align-items: center; }
-.klassen { display: flex; flex-wrap: wrap; gap: 8px; }
-.klassen:empty, #waarschuwingen:empty, .lead:empty { display: none; }
-.klaskaart { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 12px; background: var(--kaart); border: 1px solid var(--dt-line); border-radius: var(--rl); font-size: 13px; }
-.klaskaart b { font-size: 14px; }
-.klaskaart .acties { display: inline-flex; gap: 6px; margin-left: 4px; }
+.klassen summary { font-size: 16px; line-height: 24px; }
+.klassen[open] summary { margin-bottom: 8px; }
+.klassen table.lijst td { padding: 4px 8px; }
+.klassen table.lijst tr:last-child td { border-bottom: 0; }
+.klassen td.acties { text-align: right; white-space: nowrap; }
+.klassen .merk { margin-left: 6px; }
+.lead:empty, #waarschuwingen:empty { display: none; }
+.tekstknop { all: unset; cursor: pointer; font: inherit; font-weight: 600; color: var(--dt-accent); padding: 2px 6px; border-radius: var(--r); }
+.tekstknop:hover { background: var(--hover); }
+.tekstknop:focus-visible { outline: 2px solid var(--dt-accent); outline-offset: 1px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 #waarschuwingen { display: flex; flex-direction: column; gap: 6px; }
 .melding { padding: 10px 12px; border-radius: var(--rl); border: 1px solid color-mix(in srgb, var(--warn) 50%, var(--dt-line)); background: color-mix(in srgb, var(--warn) 12%, var(--kaart)); }
 .melding.fout, .waarschuw { padding: 10px 12px; border-radius: var(--rl); border: 1px solid color-mix(in srgb, var(--bad) 50%, var(--dt-line)); background: color-mix(in srgb, var(--bad) 12%, var(--kaart)); }
@@ -66,6 +72,7 @@ dna-button[fill="clear"]:not(:defined) { border-color: transparent; background: 
 
 .filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
 .filters label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--dt-muted); min-width: 130px; flex: 1 1 130px; }
+.filters dna-button { flex: none; }
 .filters select { width: 100%; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips:empty { display: none; }
@@ -178,7 +185,8 @@ details li { margin-bottom: 4px; }
 
 /* venster */
 .modal { position: fixed; inset: 0; z-index: 1350; display: grid; place-items: center; background: rgba(34,34,34,.4); }
-.modalin { display: flex; flex-direction: column; gap: 12px; width: min(560px, 92vw); max-height: 86vh; overflow: auto; box-shadow: var(--sl-elevation-shadow-overlay, 0 12px 32px rgba(0,0,0,.2)); }
+.modalkaart { width: min(560px, 92vw); max-height: 86vh; overflow: auto; box-shadow: var(--sl-elevation-shadow-overlay, 0 12px 32px rgba(0,0,0,.2)); }
+.modalin { display: flex; flex-direction: column; gap: 12px; }
 .modalin h2 { margin: 0; }
 .modalin label.veld { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--dt-muted); }
 .modalin .rij { display: flex; gap: 10px; flex-wrap: wrap; }
@@ -196,7 +204,7 @@ legend { font-size: 13px; color: var(--dt-muted); padding: 0 4px; }
 /* afdruk: de inhoud staat dan in een eigen vak direct onder <body> (zie export.js) */
 :host(.print) { --kaart: #fff; --paneel: #fff; --vlak: #fff; --dt-fg: #111; --dt-line: #bbb; --dt-accent: #1b3a5c; color: #111; background: #fff; }
 :host(.print) .ad { width: 680px; padding: 0; gap: 8px; }
-:host(.print) :is(.lead, .klassen, #waarschuwingen, .filters, .chips, .voet, .leeg, .geen-print, .kopieer) { display: none !important; }
+:host(.print) :is(.lead, #klassenkaart, #waarschuwingen, #filters, .chips, .voet, .leeg, .geen-print, .kopieer) { display: none !important; }
 :host(.print) .print-kop { display: block; font-size: 11px; line-height: 16px; border-bottom: 1px solid #999; padding-bottom: 6px; margin-bottom: 6px; }
 :host(.print) .print-kop b { font-size: 16px; line-height: 24px; display: block; }
 :host(.print) .print-week { display: block; }
@@ -204,7 +212,7 @@ legend { font-size: 13px; color: var(--dt-muted); padding: 0 4px; }
 :host(.print) section.blad + section.blad { break-before: page; }
 :host(.print) :is(.heat-wrap, .tabel-wrap) { overflow: visible; }
 :host(.print) :is(table.heat th.rh, table.heat td.rh) { position: static; background: #fff; }
-:host(.print) :is(.sig, dna-card, .detail) { break-inside: avoid; }
+:host(.print) :is(.sig, dna-card.kpi, dna-card.grafiek) { break-inside: avoid; }
 :host(.print) :is(.h0, .h1, .h2, .h3, .hk, .g1, .g2, .g3, .g4, .blk, .sw, .balkje i, svg, svg *) { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 :host(.print) .chart svg { max-width: 100%; height: auto; }
 .gesprek { font-size: 11pt; line-height: 1.4; color: #111; width: 680px; }
