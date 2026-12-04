@@ -392,11 +392,12 @@ var DtAnalytics = {
   },
   /* Opleidingen met een eigen menu-item (oplLos): het item staat er zolang dat geldt en de module aan staat, en is
    * het actieve item zolang de losse pagina Opleidingen open staat. */
-  oplMenu(DT, m) {
+  OPL_ICOON: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 3 1 9l11 6 9-4.9V17h2V9L12 3zM5 13.2V17c0 1.7 3.1 3 7 3s7-1.3 7-3v-3.8l-7 3.8-7-3.8z"/></svg>`,
+  oplMenu(DT) {
     const ul = document.querySelector("ul.main-menu"); if (!ul) return;
     const li = ul.querySelector(":scope > #dt-menu-opleidingen");
     if (!this.oplLos(DT)) { if (li) li.remove(); return; }
-    if (!li) DT.menuItem({ id: "dt-menu-opleidingen", titel: "Opleidingen", tip: "Opleidingen (Docent Tools)", icoon: m.ICOON, href: "#/opleidingen", klik: () => this.open(DT, "opleidingen") });
+    if (!li) DT.menuItem({ id: "dt-menu-opleidingen", titel: "Opleidingen", tip: "Opleidingen (Docent Tools)", icoon: this.OPL_ICOON, href: "#/opleidingen", klik: () => this.open(DT, "opleidingen") });
     this.oplMarkeer();
   },
   oplMarkeer() {

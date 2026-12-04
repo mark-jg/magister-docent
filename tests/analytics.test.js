@@ -68,6 +68,14 @@ test("Analytics uit: geen dashboard en geen bespreeklijst, Lesregistraties en Op
   assert.strictEqual(p.A.oplLos(p.DT), false, "met Analytics aan alleen in de uitgave die dat zo houdt");
   assert.match(lees("content/modules/aanwezigdash.js"), /!DtAnalytics\.aan\(DT\)\) return;/, "het dashboard opent niet uit het adres");
   assert.match(lees("content/modules/opleidingen.js"), /DtAnalytics\.oplMenu\(DT, this\)/);
+  /* Het eigen menu-item krijgt een echt icoon (was "undefined": het icoon stond niet meer in opleidingen.js). */
+  const items = [];
+  const ul = { querySelector: () => null, children: [] };
+  const q = omgeving({ settings: { analytics: { enabled: false } } });
+  q.DT.menuItem = (x) => { items.push(x); return {}; };
+  const B = laad("content/modules/analytics.js", { DT: q.DT, document: { querySelector: (s) => (s === "ul.main-menu" ? ul : null) } }, ["DtAnalytics"]).uit.DtAnalytics;
+  B.oplMenu(q.DT);
+  assert.strictEqual(items.length, 1); assert.strictEqual(items[0].id, "dt-menu-opleidingen"); assert.match(String(items[0].icoon), /^<svg /);
   assert.match(lees("sidepanel/paneel.js"), /analytics\?\.enabled === false && DT\.settings\.lesreg[^\n]*pagina\("lesreg"\)/);
 });
 
