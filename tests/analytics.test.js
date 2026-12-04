@@ -10,11 +10,11 @@ function el(tag, attrs = {}, kinderen = []) {
   return e;
 }
 
-function omgeving({ aan = ["aanwezigdash", "lesreg", "opleidingen"], pad = "#/aanwezigheid", tegels = true, laatst = null } = {}) {
+function omgeving({ aan = ["aanwezigdash", "lesreg", "opleidingen"], pad = "#/aanwezigheid", tegels = true, laatst = null, settings = {} } = {}) {
   const log = [], toasts = [], opslag = new Map(laatst ? [["dt-an-onderdeel", laatst]] : []);
   const mod = (id) => ({ open: (...a) => log.push(`open ${id}${a[1] === null ? " (van elders)" : ""}`), sluit: (stil) => log.push(`sluit ${id}${stil ? " stil" : ""}`) });
   const modules = { aanwezigdash: mod("aanwezigdash"), lesreg: mod("lesreg"), opleidingen: mod("opleidingen") };
-  const DT = { isTop: true, register: (m) => { modules[m.id] = m; }, el, actief: (id) => aan.includes(id), module: (id) => modules[id], toast: (m) => toasts.push(m),
+  const DT = { isTop: true, settings, register: (m) => { modules[m.id] = m; }, el, actief: (id) => aan.includes(id), module: (id) => modules[id], toast: (m) => toasts.push(m),
     route: { pad: () => pad, zet: (p, extra) => log.push(`route ${p} ${JSON.stringify(extra)}`) } };
   const document = { querySelector: (s) => (s === "mg-att-tiles" && tegels ? {} : null), getElementById: () => ({}), head: { appendChild: () => {} } };
   const localStorage = { getItem: (k) => opslag.get(k) ?? null, setItem: (k, v) => opslag.set(k, v) };
@@ -50,6 +50,25 @@ test("openen: op Aanwezigheid wijst het adres meteen naar het nieuwe onderdeel, 
   o.A.open(o.DT, "dashboard");
   assert.ok(!o.log.some((x) => x.startsWith("route")), "vanaf een andere pagina navigeert het onderdeel zelf eerst naar Aanwezigheid");
   assert.strictEqual(o.log.at(-1), "open aanwezigdash");
+});
+
+test("Analytics uit: geen dashboard en geen bespreeklijst, Lesregistraties en Opleidingen blijven los bereikbaar", () => {
+  const o = omgeving({ settings: { analytics: { enabled: false } } });
+  assert.strictEqual(o.A.aan(o.DT), false);
+  assert.deepStrictEqual(kaal(o.A.beschikbaar(o.DT).map((x) => x.id)), ["lesreg", "opleidingen"]);
+  assert.strictEqual(o.A.open(o.DT), false, "zonder onderdeel is het de ingang van Analytics zelf");
+  assert.match(o.toasts[0], /Zet Analytics aan/);
+  assert.strictEqual(o.A.bespreeklijst(o.DT), false);
+  assert.strictEqual(o.A.open(o.DT, "dashboard"), true, "een dashboard dat uit staat: het eerste onderdeel dat wel kan");
+  assert.strictEqual(o.log.at(-1), "open lesreg (van elders)");
+  assert.strictEqual(o.A.open(o.DT, "opleidingen"), true);
+  assert.strictEqual(o.log.at(-1), "open opleidingen");
+  assert.strictEqual(o.A.oplLos(o.DT), true, "Opleidingen krijgt dan altijd een eigen menu-item");
+  const p = omgeving();
+  assert.strictEqual(p.A.oplLos(p.DT), false, "met Analytics aan alleen in de uitgave die dat zo houdt");
+  assert.match(lees("content/modules/aanwezigdash.js"), /!DtAnalytics\.aan\(DT\)\) return;/, "het dashboard opent niet uit het adres");
+  assert.match(lees("content/modules/opleidingen.js"), /DtAnalytics\.oplMenu\(DT, this\)/);
+  assert.match(lees("sidepanel/paneel.js"), /analytics\?\.enabled === false && DT\.settings\.lesreg[^\n]*pagina\("lesreg"\)/);
 });
 
 test("openen: staat er niets aan, dan een melding en geen pagina", () => {

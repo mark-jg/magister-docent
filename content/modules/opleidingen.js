@@ -37,7 +37,8 @@ DT.register({
   destroy() {
     this._stop && this._stop(); window.removeEventListener("hashchange", this._hash); this._routeStop && this._routeStop();
     document.removeEventListener("dt:map", this._mapEvt);
-    this.sluit();   // het menu-item is van analytics.js en blijft zolang een ander onderdeel aan staat
+    this.sluit();   // het menu-item van Analytics is van analytics.js en blijft zolang een ander onderdeel aan staat
+    document.querySelectorAll("#dt-menu-opleidingen").forEach((el) => el.remove());
   },
 
   /* ---------- menu-item ---------- */
@@ -46,11 +47,13 @@ DT.register({
     if (!ul._dtOpl) {
       ul._dtOpl = true;
       /* Een ander menu-item gekozen: de pagina sluit, ook als Magister daarbij niet van adres wisselt. */
-      ul.addEventListener("click", (e) => { if (this._pagina && !this._ingebed && e.target.closest?.("a") && !e.target.closest("#dt-menu-analytics")) this.sluitNaKlik(); }, true);
+      ul.addEventListener("click", (e) => { if (this._pagina && !this._ingebed && e.target.closest?.("a") && !e.target.closest("#dt-menu-analytics, #dt-menu-opleidingen")) this.sluitNaKlik(); }, true);
     }
     /* Het adres wijst niet meer naar deze pagina, zonder dat de browser dat meldde (Magister past het adres soms
      * stil aan): de pagina sluit, anders blijft ze over Magister heen staan. */
     if (this._pagina && !this._ingebed && !DT.route.nu("opleidingen")) this.sluit(true);
+    /* Het eigen menu-item, waar Opleidingen dat heeft (DtAnalytics.oplLos). */
+    DtAnalytics.oplMenu(DT, this);
     /* Na herladen: de geschiedenis weet nog dat deze pagina open stond. */
     if (!this._routeGestart) { this._routeGestart = true; const r = DT.route.nu("opleidingen"); if (r) this.vanRoute(DT, r); }
   },

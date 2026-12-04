@@ -78,7 +78,7 @@ DT.register({
       { label: "Naar AI-assistent", hint: "", go: () => DT.module("ai")?.open(DT) },
       /* Analytics en zijn onderdelen, en de hulpmiddelen die een eigen pagina hebben. */
       ...(typeof DtAnalytics !== "undefined" ? DtAnalytics.beschikbaar(DT).map((o) => ({ label: `Analytics: ${o.titel}`, hint: "", go: () => DtAnalytics.open(DT, o.id) })) : []),
-      ...(typeof DtAnalytics !== "undefined" && DT.actief("aanwezigdash") ? [{ label: "Bespreeklijst", hint: "Analytics › Dashboard › Studenten", go: () => DtAnalytics.bespreeklijst(DT) }] : []),
+      ...(typeof DtAnalytics !== "undefined" && DtAnalytics.aan(DT) && DT.actief("aanwezigdash") ? [{ label: "Bespreeklijst", hint: "Analytics › Dashboard › Studenten", go: () => DtAnalytics.bespreeklijst(DT) }] : []),
       ...(DT.actief("leaderboard") ? [{ label: "Leaderboard", hint: "In de les", go: () => DT.module("leaderboard")?.open(DT) }] : []),
       ...(DT.actief("cb") ? [{ label: "Te laat-balie", hint: "", go: () => DT.module("cb")?.open(DT) }] : []),
       ...(DT.settings.developer?.enabled ? [{ label: "Inspector", hint: "Alt+I", go: () => DT.module("inspector")?.start(DT) }] : []),

@@ -32,8 +32,12 @@ var DtAnalytics = {
     { id: "opleidingen", module: "opleidingen", titel: "Opleidingen", tekst: "Inschrijvingen, verloop en aanwezigheid per opleiding, leerjaar en klas",
       open: (DT, m) => m.open(DT), sluit: (m) => m.sluit(true) },
   ],
-  /* De onderdelen waarvan de module aan staat. */
-  beschikbaar(DT) { return this.ONDERDELEN.filter((o) => DT.actief(o.module)); },
+  /* Analytics als geheel (schakelaar "Analytics" bij Modules): het menu-item, de tegel en het dashboard. */
+  aan(DT) { return DT.settings?.analytics?.enabled !== false; },
+  /* Opleidingen met een eigen item in het hoofdmenu: in de uitgave die dat zo houdt, en altijd als Analytics uit staat. */
+  oplLos(DT) { return !!globalThis.DT_VARIANT?.opleidingenLos || !this.aan(DT); },
+  /* De onderdelen waarvan de module aan staat. Het dashboard is Analytics zelf en valt weg als Analytics uit staat. */
+  beschikbaar(DT) { const aan = this.aan(DT); return this.ONDERDELEN.filter((o) => DT.actief(o.module) && (aan || o.id !== "dashboard")); },
   laatst() { try { return localStorage.getItem("dt-an-onderdeel") || ""; } catch { return ""; } },
   onthoud(id) { try { localStorage.setItem("dt-an-onderdeel", id); } catch {} },
   opAanwezigheid(DT) { return /^#\/aanwezigheid\/?$/.test(DT.route.pad()) && !!document.querySelector("mg-att-tiles"); },
@@ -42,6 +46,7 @@ var DtAnalytics = {
    * ander onderdeel dat open staat, sluit. Geeft false als er geen onderdeel aan staat. */
   open(DT, id = "") {
     const kan = this.beschikbaar(DT);
+    if (!this.aan(DT) && !id) { DT.toast("Analytics staat uit. Zet Analytics aan bij Modules in de zijkolom (Alt+D).", "info", 6000); return false; }
     if (!kan.length) { DT.toast("Analytics staat uit. Zet Dashboard, Lesregistraties of Opleidingen aan bij Modules in de zijkolom (Alt+D).", "info", 6000); return false; }
     const o = kan.find((x) => x.id === id) || kan.find((x) => x.id === this.laatst()) || kan[0];
     for (const x of this.ONDERDELEN) if (x !== o) { const m = DT.module(x.module); if (m && DT.actief(x.module)) { try { x.sluit(m); } catch (e) { console.warn("[Docent Tools] analytics sluiten", e); } } }
@@ -56,6 +61,7 @@ var DtAnalytics = {
   /* De bespreeklijst voor het teamoverleg: het tabblad Studenten van het dashboard (norm, onder de norm, plannen
    * van aanpak). Was een los venster; de ingangen van toen komen hier uit. */
   bespreeklijst(DT) {
+    if (!this.aan(DT)) { DT.toast("De bespreeklijst staat in Analytics, en dat staat uit. Zet Analytics aan bij Modules in de zijkolom (Alt+D).", "info", 6000); return false; }
     if (!DT.actief("aanwezigdash")) { DT.toast("De bespreeklijst staat in het dashboard van Analytics. Zet Dashboard aan bij Modules in de zijkolom (Alt+D).", "info", 6000); return false; }
     if (typeof Dash !== "undefined") Dash.toon("studenten");   // staat de pagina nog niet open, dan opent ze op dit tabblad
     return this.open(DT, "dashboard");
@@ -366,9 +372,11 @@ var DtAnalytics = {
    * item zijn markering terug; wisselt Magister van pagina, dan zet Magister zelf het nieuwe actieve item. */
   PAGINAS: "#dt-adp, #dt-lrp, #dt-oplp",
   markeer() {
+    const los = this.oplLos(DT);
+    if (los) this.oplMarkeer();
     const ul = document.querySelector("ul.main-menu"), li = ul && ul.querySelector(":scope > #dt-menu-analytics");
     if (!li) return;
-    if (document.querySelector(this.PAGINAS)) {
+    if (document.querySelector(los ? "#dt-adp, #dt-lrp" : this.PAGINAS)) {
       const ander = ul.querySelector(":scope > li.active:not(#dt-menu-analytics)");
       if (ander) { this._wasActief = ander.id || ""; ander.classList.remove("active"); }
       li.classList.add("active");
@@ -380,6 +388,29 @@ var DtAnalytics = {
       const terug = id ? [...ul.children].find((x) => x.id === id) : null;
       if (terug && !ul.querySelector(":scope > li.active")) terug.classList.add("active");
       this._wasActief = null;
+    }
+  },
+  /* Opleidingen met een eigen menu-item (oplLos): het item staat er zolang dat geldt en de module aan staat, en is
+   * het actieve item zolang de losse pagina Opleidingen open staat. */
+  oplMenu(DT, m) {
+    const ul = document.querySelector("ul.main-menu"); if (!ul) return;
+    const li = ul.querySelector(":scope > #dt-menu-opleidingen");
+    if (!this.oplLos(DT)) { if (li) li.remove(); return; }
+    if (!li) DT.menuItem({ id: "dt-menu-opleidingen", titel: "Opleidingen", tip: "Opleidingen (Docent Tools)", icoon: m.ICOON, href: "#/opleidingen", klik: () => this.open(DT, "opleidingen") });
+    this.oplMarkeer();
+  },
+  oplMarkeer() {
+    const ul = document.querySelector("ul.main-menu"), li = ul && ul.querySelector(":scope > #dt-menu-opleidingen");
+    if (!li) return;
+    if (document.querySelector("#dt-oplp")) {
+      const ander = ul.querySelector(":scope > li.active:not(#dt-menu-opleidingen)");
+      if (ander) { this._oplWas = ander.id || ""; ander.classList.remove("active"); }
+      li.classList.add("active");
+    } else if (li.classList.contains("active")) {
+      li.classList.remove("active");
+      const terug = this._oplWas ? [...ul.children].find((x) => x.id === this._oplWas) : null;
+      if (terug && !ul.querySelector(":scope > li.active")) terug.classList.add("active");
+      this._oplWas = null;
     }
   },
   css() {
@@ -480,8 +511,8 @@ var DtAnalytics = {
   },
 };
 
-/* De ingangen: de tegel op Aanwezigheid en het item in het hoofdmenu. Ze staan er zolang minstens één onderdeel
- * aan staat. Deze module heeft zelf geen schakelaar. */
+/* De ingangen: de tegel op Aanwezigheid en het item in het hoofdmenu. Ze staan er zolang Analytics aan staat (de
+ * schakelaar van deze module) en minstens één onderdeel aan staat. */
 DT.register({
   id: "analytics",
   init(DT) {

@@ -192,8 +192,10 @@ DT.register({
           ["mail", "Mail coach", "Alt+M", () => DtKolom.opdracht("mail-coach")],
           ...(DT.settings.aanwezigexport?.enabled !== false ? [["aanwezigexport", "Klas → Excel", "", pagina("klasExcel")]] : []),
           /* Analytics: één knop voor Dashboard, Lesregistraties en Opleidingen (de pagina onthoudt het laatste onderdeel). */
-          ...(["aanwezigdash", "lesreg", "opleidingen"].some((m) => DT.settings[m]?.enabled !== false) ? [["aanwezigdash", "Analytics", "", pagina("analytics")]] : []),
-          ...(DT.settings.aanwezigdash?.enabled !== false ? [["aanwezigexport", "Bespreeklijst", "", pagina("bespreeklijst")]] : []),
+          ...(DT.settings.analytics?.enabled !== false && ["aanwezigdash", "lesreg", "opleidingen"].some((m) => DT.settings[m]?.enabled !== false) ? [["aanwezigdash", "Analytics", "", pagina("analytics")]] : []),
+          ...(DT.settings.analytics?.enabled !== false && DT.settings.aanwezigdash?.enabled !== false ? [["aanwezigexport", "Bespreeklijst", "", pagina("bespreeklijst")]] : []),
+          /* Staat Analytics uit, dan blijft Lesregistraties hier los bereikbaar. */
+          ...(DT.settings.analytics?.enabled === false && DT.settings.lesreg?.enabled !== false ? [["aanwezigexport", "Lesregistraties", "", pagina("lesreg")]] : []),
           ...(DT.settings.leaderboard?.enabled !== false ? [["leaderboard", "Leaderboard", "", pagina("leaderboard")]] : []),
           ...(DT.settings.cb?.enabled ? [["cb", "Te laat-balie", "", pagina("cb")]] : []),
           ...(DT.settings.developer?.enabled ? [["inspector", "Inspector", "Alt+I", () => DtKolom.opdracht("inspector")]] : []),

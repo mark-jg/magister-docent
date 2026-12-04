@@ -65,7 +65,7 @@ DT.register({
   /* Opent het dashboard. Vanaf een andere pagina (hoofdmenu, zijkolom, commandopalet): eerst naar Aanwezigheid, en
    * daar opent mount() de pagina. */
   async open(DT) {
-    if (this._pagina || this._bezig) return;
+    if (this._pagina || this._bezig || !DtAnalytics.aan(DT)) return;
     const tiles = document.querySelector("mg-att-tiles");
     if (!this.OP_AANWEZIGHEID.test(DT.route.pad()) || !tiles) {
       try { sessionStorage.setItem("dt-ad-open", "1"); } catch {}

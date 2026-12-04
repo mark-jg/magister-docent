@@ -7,11 +7,12 @@
     klasExcel: () => DT.module("aanwezigexport")?.klas(DT),
     analytics: () => DtAnalytics.open(DT),
     bespreeklijst: () => DtAnalytics.bespreeklijst(DT),
+    lesreg: () => DtAnalytics.open(DT, "lesreg"),   // de losse ingang zolang Analytics uit staat
     leaderboard: () => DT.module("leaderboard")?.open(DT),
     cb: () => DT.module("cb")?.open(DT),
     ai: () => DT.module("ai")?.open(DT),
   };
-  const MODULE = { klasExcel: "aanwezigexport", bespreeklijst: "aanwezigdash", leaderboard: "leaderboard", cb: "cb", ai: "ai" };   // analytics meldt zelf als er niets aan staat
+  const MODULE = { klasExcel: "aanwezigexport", bespreeklijst: "aanwezigdash", lesreg: "lesreg", leaderboard: "leaderboard", cb: "cb", ai: "ai" };   // analytics meldt zelf als er niets aan staat
 
   function antwoord(msg) {
     const T = DT.module("tables");
