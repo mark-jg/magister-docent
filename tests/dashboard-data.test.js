@@ -212,7 +212,7 @@ test("het dashboard is een pagina binnen Magister: geen eigen extensiepagina, we
   const app = lees("dashboard/app.js"), kant = lees("content/modules/aanwezigdash.js");
   for (const tag of ["dna-page-header", "dna-tabs", "dna-tab-bar", "dna-tab-button", "dna-card"]) assert.ok(app.includes(`"${tag}"`), `de pagina gebruikt ${tag}`);
   /* Het kruimelpad en de wisselaar naar de andere onderdelen komen uit analytics.js. */
-  assert.ok(lees("content/modules/analytics.js").includes('"dna-breadcrumb"')); assert.match(app, /DtAnalytics\.kruimels\(DT, "dashboard"/); assert.match(app, /DtAnalytics\.nav\(DT, "dashboard"\)/);
+  assert.ok(lees("content/modules/analytics.js").includes('"dna-breadcrumb"')); assert.match(app, /DtAnalytics\.kruimels\(DT, "dashboard"/); assert.match(app, /DtAnalytics\.open\(DT, o\.id\)/, "de oude pagina's staan in het venster Instellingen");
   assert.match(lees("dashboard/ui.js"), /h\("dna-button"/);
   assert.match(kant, /DT\.route\.luister\("aanwezigdash"/); assert.match(app, /DT\.route\.zet\(ROUTE, \{ tab: /);
   /* De opmaak gebruikt Magisters tokens en geen vaste themakleuren van de extensie. */

@@ -101,7 +101,8 @@ test("de onderdelen gebruiken dezelfde kop en hebben geen eigen tegel of menu-it
   for (const [naam, bron, id] of [["dashboard", app, "dashboard"], ["lesreg", lr, "lesreg"], ["opleidingen", opl, "opleidingen"]]) {
     assert.ok(bron.includes("heading: DtAnalytics.NAAM"), `${naam}: de kop heet Analytics`);
     assert.ok(bron.includes(`DtAnalytics.kruimels(DT, "${id}"`), `${naam}: kruimelpad van Analytics`);
-    assert.ok(bron.includes(`DtAnalytics.nav(DT, "${id}")`), `${naam}: de wisselaar staat onder de kop`);
+    /* De pagina Analytics zelf (het dashboard) verwijst naar de oude pagina's vanuit het venster Instellingen. */
+    assert.ok(bron.includes(id === "dashboard" ? "DtAnalytics.open(DT, o.id)" : `DtAnalytics.nav(DT, "${id}")`), `${naam}: de wisselaar staat onder de kop`);
   }
   assert.ok(!/navTegel|menuItem/.test(lr + opl + ad), "tegel en menu-item staan alleen nog in analytics.js");
   assert.ok(!lees("content/modules/aanwezigexport.js").includes("bespreeklijst(DT)"), "het losse venster van de Bespreeklijst is weg");

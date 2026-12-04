@@ -196,7 +196,12 @@ table.lijst td.num.h0, table.lijst td.num.h1, table.lijst td.num.h2, table.lijst
 .cijfers { display: flex; flex-wrap: wrap; gap: 6px 18px; }
 .cijfers b { font-variant-numeric: tabular-nums; }
 
-.voet { display: flex; flex-direction: column; gap: 16px; margin-top: 8px; }
+.voet { margin-top: 8px; }
+dialog.instel { width: min(860px, 94vw); max-height: 88vh; padding: 0; border: 1px solid var(--dt-line); border-radius: var(--rl); background: var(--paneel); color: var(--dt-fg); box-shadow: var(--sl-elevation-shadow-overlay, 0 12px 32px rgba(0,0,0,.2)); }
+dialog.instel::backdrop { background: rgba(34,34,34,.4); }
+.instel-in { display: flex; flex-direction: column; gap: 16px; padding: 16px 20px 20px; }
+.instel-kop { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.instel-kop h2 { margin: 0; font-size: 18px; }
 .opslag-rij { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin-bottom: 8px; }
 .avg p { max-width: 90ch; margin-bottom: 6px; }
 details summary { cursor: pointer; font-weight: 700; font-family: var(--kop-font); }

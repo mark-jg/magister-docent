@@ -180,8 +180,9 @@ var Dash = (() => {
       const echt = DT.deepQuery("att-attendance-dashboard")?.shadowRoot?.querySelector("dna-page-header");
       if (!echt || echt.hasAttribute("invert")) kop.setAttribute("invert", "");   // zelfde ondergrond als Magisters eigen kop
       this._knopExport = U.knop("Exporteren", () => DashExport.open(), { "aria-haspopup": "dialog" });
+      const knopInstel = U.knop("Instellingen", () => this.instellingen(), { "aria-haspopup": "dialog", stil: true });
       kop.append(...DtAnalytics.kruimels(DT, "dashboard", () => opSluit && opSluit()),
-        h("span", { slot: "actions", class: "dt-ad-acties" }, [this._knopExport]));
+        h("span", { slot: "actions", class: "dt-ad-acties" }, [knopInstel, this._knopExport]));
       /* De tabbladen: Magisters eigen tabbalk. De inhoud (één shadow root) staat steeds in het gekozen tabblad. */
       const tabs = h("dna-tabs", { orientation: "horizontal" }), bar = h("dna-tab-bar", { slot: "tab-bar", orientation: "horizontal" });
       tabs.append(bar);
@@ -201,7 +202,7 @@ var Dash = (() => {
       this.wortel = U.schaduw(this._host);
       this.wortel.appendChild(this.geraamte());
       this._panelen[groepVan(this.actief).id].append(this._host);
-      this.pagina = h("section", { id: "dt-adp", "aria-label": "Analytics: dashboard" }, [kop, DtAnalytics.balk(DT, { periode: true }), tabs, DtAnalytics.nav(DT, "dashboard")]);
+      this.pagina = h("section", { id: "dt-adp", "aria-label": "Analytics: dashboard" }, [kop, DtAnalytics.balk(DT, { periode: true }), tabs]);
       DtAnalytics.volg("dashboard", () => this.volgNiveau());
       DtAnalytics.volgPeriode("dashboard", () => this.volgPeriode());
       this.volgNiveau();
@@ -262,7 +263,10 @@ var Dash = (() => {
           h("div", { class: "print-kop", id: "printKop", "aria-hidden": "true" }),
           h("div", { id: "bladen" }, h("section", { class: "blad", id: "blad" })),
         ]),
-        h("footer", { class: "voet", id: "voet" }, [
+        /* Wat je zelden nodig hebt staat achter de knop Instellingen (in de kop): de opgehaalde klassen, de opslag,
+         * de privacytekst, de toelichting en de oude pagina's. */
+        h("dialog", { class: "instel", id: "instel", "aria-labelledby": "instelTitel", onclick: (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); } }, h("div", { class: "instel-in" }, [
+          h("div", { class: "instel-kop" }, [h("h2", { id: "instelTitel", text: "Instellingen en opslag" }), U.knop("Sluiten", () => $("instel").close(), { stil: true })]),
           h("dna-card", { id: "klassenkaart", hidden: true }, h("details", { class: "klassen" }, [
             h("summary", { id: "klassenTitel", text: "Opgehaalde klassen" }),
             h("div", { class: "tabel-wrap" }, h("table", { class: "lijst" }, [
@@ -287,9 +291,20 @@ var Dash = (() => {
             h("p", { text: "Wissen: herlaad of sluit dit tabblad (gegevens die niet bewaard worden zijn dan weg), of kies \"Alle gegevens wissen\". Lokaal bewaarde gegevens worden na de gekozen termijn automatisch gewist." }),
           ]),
           h("details", { id: "toelichting" }, [h("summary", { text: "Hoe is dit berekend?" }), h("ul", { id: "toelichtingLijst" })]),
-          h("p", { class: "muted", text: `Docent Tools voor Magister ${chrome.runtime.getManifest().version} · gegevens uit Magister, opgehaald met je eigen sessie` }),
-        ]),
+          h("p", { class: "muted", id: "oudePaginas" }),
+        ])),
+        h("footer", { class: "voet geen-print", id: "voet" }, h("p", { class: "muted" }, [`Docent Tools voor Magister ${chrome.runtime.getManifest().version} · gegevens uit Magister, opgehaald met je eigen sessie · `,
+          h("button", { type: "button", class: "tekstknop", text: "Instellingen, opslag en privacy", onclick: () => this.instellingen() })])),
       ]);
+    },
+    /* Het venster Instellingen: opgehaalde klassen, opslag, privacy, toelichting en de oude pagina's. */
+    instellingen() {
+      const d = $("instel"); if (!d) return;
+      const oud = DtAnalytics.beschikbaar(DT).filter((o) => o.id !== "dashboard");
+      $("oudePaginas").replaceChildren(...(!oud.length ? [] : ["De oude losse pagina's: ",
+        ...oud.flatMap((o, i) => [i ? " · " : "", h("button", { type: "button", class: "tekstknop", text: o.titel, title: o.tekst, onclick: () => DtAnalytics.open(DT, o.id) })])]));
+      if (!d.open) d.showModal();
+      this.componenten();
     },
     /* Magisters onderdelen negeren attributen die de extensie zet; het script in de pagina (netlog.js) zet ze
      * opnieuw: in de pagina zelf, en in de shadow roots van de inhoud en het venster. */
