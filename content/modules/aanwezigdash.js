@@ -123,7 +123,7 @@ DT.register({
    * weken op te halen, en wat Lesregistraties ophaalde is hier meteen te gebruiken. voortgang(i, n, tekst) wordt
    * na elke leerling aangeroepen; gooit die een fout (Annuleren), dan stopt het ophalen en blijft bewaard wat er al
    * was. */
-  async haal(DT, { klas, van, tot }, voortgang) {
+  async haal(DT, { klas, van, tot }, voortgang, { vers = true } = {}) {
     const X = DT.module("aanwezigexport");
     if (!X || typeof DtBron === "undefined" || typeof DtLesmomenten === "undefined") throw new Error("De aanwezigheidsexport is niet geladen; herlaad het Magister-tabblad.");
     const periode = { van: new Date(van), tot: new Date(Math.min(tot, Date.now())) };
@@ -131,7 +131,7 @@ DT.register({
     const r = await DtBron.werkBij(DT, [klas], periode, (i, n, tekst, soort) => {
       if (soort === "wacht") voortgang(i, n, "even wachten, Magister vraagt om rustiger aan te doen…");
       else if (soort === "student" || soort === "klaar") while (gemeld < i) voortgang(++gemeld, n, "");   // twee tegelijk: elke stand één keer
-    }, { vers: true });
+    }, { vers });
     return this.pakket(DT, klas, periode, r.studenten);
   },
   /* Het pakket voor het dashboard uit de studenten van de bron ([{ l, lessen, vervallen, fout }]). Rekent alleen. */

@@ -62,10 +62,16 @@ test("openen: staat er niets aan, dan een melding en geen pagina", () => {
 test("wisselaar: de onderdelen die aan staan, het huidige gemarkeerd; bij één onderdeel geen wisselaar", () => {
   let o = omgeving({ aan: ["aanwezigdash", "opleidingen"] });
   const nav = o.A.nav(o.DT, "opleidingen");
-  assert.deepStrictEqual(nav.kinderen.map((k) => [k.attrs.text, k.attrs["aria-current"] || ""]), [["Dashboard", ""], ["Opleidingen", "page"]]);
+  assert.deepStrictEqual(nav.kinderen.map((k) => [k.attrs.text, k.attrs["aria-current"] || ""]), [["‹ Analytics", ""], ["Opleidingen", "page"]]);
   assert.ok(!nav.kinderen[1].luisteraars.click, "het huidige onderdeel is geen knop naar zichzelf");
   nav.kinderen[0].luisteraars.click();
   assert.strictEqual(o.log.at(-1), "open aanwezigdash");
+  /* Op de nieuwe pagina zelf: geen wisselaar, alleen een verwijzing naar wat nog niet is verhuisd. */
+  const rest = o.A.nav(o.DT, "dashboard");
+  assert.match(rest.attrs.class, /is-rest/);
+  assert.deepStrictEqual(rest.kinderen.slice(1).map((k) => k.attrs.text), ["Opleidingen"]);
+  rest.kinderen[1].luisteraars.click();
+  assert.strictEqual(o.log.at(-1), "open opleidingen");
 
   o = omgeving({ aan: ["lesreg"] });
   const leeg = o.A.nav(o.DT, "lesreg");

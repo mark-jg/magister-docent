@@ -38,6 +38,18 @@ h3 { font-size: 14px; line-height: 20px; font-weight: 700; margin: 16px 0 6px; }
 p { margin: 0; }
 .muted { color: var(--dt-muted); font-size: 13px; }
 .lead { max-width: 80ch; }
+.stand { font-size: 13px; color: var(--dt-muted); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.stand:empty { display: none; }
+.draai { width: 12px; height: 12px; border-radius: 50%; border: 2px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; animation: draai 0.9s linear infinite; }
+@keyframes draai { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .draai { animation: none; } }
+.subs { display: flex; flex-wrap: wrap; gap: 6px; }
+.subs:empty { display: none; }
+.sub { font: inherit; font-size: 14px; padding: 5px 14px; border-radius: 999px; cursor: pointer; border: 1px solid color-mix(in srgb, currentColor 28%, transparent); background: transparent; color: inherit; }
+.sub:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.sub:focus-visible { outline: 2px solid var(--sl-color-border-focused, #1f97f9); outline-offset: 2px; }
+.sub[aria-pressed="true"] { background: var(--sl-color-background-accent-blue-bold, #1f6fd0); border-color: transparent; color: #fff; cursor: default; }
+.elders { display: grid; gap: 10px; justify-items: start; }
 button, select, input { font-family: inherit; }
 select, input[type="date"], input[type="search"] { height: 36px; padding: 0 10px; border: 1px solid var(--dt-line); border-radius: var(--r); background: var(--kaart); color: var(--dt-fg); font-size: 14px; color-scheme: light dark; }
 :focus-visible { outline: 2px solid var(--dt-accent); outline-offset: 1px; }

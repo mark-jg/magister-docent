@@ -159,7 +159,7 @@ var DashExport = (() => {
   function print(wat) {
     const h = DashUI.h, bladen = h("div", { class: "ad" }, [printKop()]);
     printVak(bladen);   // eerst in het document: de grafieken meten hun breedte
-    for (const v of Dash.views.filter((x) => wat === "alles" || x.id === Dash.actief)) {
+    for (const v of Dash.views.filter((x) => (wat === "alles" && !x.elders) || (wat !== "alles" && x.id === Dash.actief))) {
       const sec = h("section", { class: "blad" });
       bladen.appendChild(sec);
       Dash.tekenTab(v.id, sec);

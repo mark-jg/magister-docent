@@ -66,16 +66,24 @@ var DtAnalytics = {
     const a = DT.el("a", { href: "#/aanwezigheid", text: "Aanwezigheid" });
     a.addEventListener("click", (e) => { e.preventDefault(); terug(); });
     const o = this.ONDERDELEN.find((x) => x.id === id);
-    return [DT.el("dna-breadcrumb", { slot: "breadcrumb" }, a), DT.el("dna-breadcrumb", { slot: "breadcrumb", text: this.NAAM }), DT.el("dna-breadcrumb", { slot: "breadcrumb", text: o ? o.titel : "" })];
+    /* De pagina Analytics zelf (het vroegere Dashboard) heeft geen derde stap. */
+    return [DT.el("dna-breadcrumb", { slot: "breadcrumb" }, a), DT.el("dna-breadcrumb", { slot: "breadcrumb", text: this.NAAM }), ...(id === "dashboard" ? [] : [DT.el("dna-breadcrumb", { slot: "breadcrumb", text: o ? o.titel : "" })])];
   },
   /* De wisselaar onder de kop: de onderdelen die aan staan, het huidige gemarkeerd. Staat er maar één aan, dan
    * is er niets te wisselen en blijft de balk leeg en onzichtbaar. */
   nav(DT, id) {
     this.css();
-    const kan = this.beschikbaar(DT), nav = DT.el("nav", { class: "dt-an-nav", "aria-label": "Onderdelen van Analytics" });
+    const kan = this.beschikbaar(DT), nav = DT.el("nav", { class: id === "dashboard" ? "dt-an-nav is-rest" : "dt-an-nav", "aria-label": "Onderdelen van Analytics" });
     if (kan.length < 2) { nav.setAttribute("hidden", ""); return nav; }
+    /* De nieuwe pagina (het vroegere Dashboard) is Analytics zelf. Wat nog niet is verhuisd, staat er als verwijzing
+     * onder; op die oude onderdelen staat de wisselaar nog, om terug te kunnen. */
+    if (id === "dashboard") {
+      nav.append(DT.el("span", { text: "Nog niet verhuisd naar deze pagina:" }));
+      for (const o of kan) if (o.id !== id) { const b = DT.el("button", { type: "button", class: "dt-an-link", text: o.titel, title: o.tekst }); b.addEventListener("click", () => this.open(DT, o.id)); nav.append(b); }
+      return nav;
+    }
     for (const o of kan) {
-      const b = DT.el("button", { type: "button", class: "dt-an-tab", text: o.titel, title: o.tekst, ...(o.id === id ? { "aria-current": "page" } : {}) });
+      const b = DT.el("button", { type: "button", class: "dt-an-tab", text: o.id === "dashboard" ? "‹ Analytics" : o.titel, title: o.tekst, ...(o.id === id ? { "aria-current": "page" } : {}) });
       if (o.id !== id) b.addEventListener("click", () => this.open(DT, o.id));
       nav.append(b);
     }
@@ -165,6 +173,9 @@ var DtAnalytics = {
     document.head.appendChild(DT.el("style", { id: "dt-an-stijl", text: `
       .dt-an-nav { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 2rem 4px; }
       .dt-an-nav[hidden] { display: none; }
+      .dt-an-nav.is-rest { align-items: center; font: 13px/20px var(--sl-text-typeset-font-family-body, open-sans), sans-serif; opacity: .85; padding-top: 4px; }
+      .dt-an-link { font: inherit; padding: 0; border: 0; background: none; color: inherit; text-decoration: underline; cursor: pointer; }
+      .dt-an-link:focus-visible { outline: 2px solid var(--sl-color-border-focused, #1f97f9); outline-offset: 2px; }
       .dt-an-niveau { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 2rem 4px; font: 14px/20px var(--sl-text-typeset-font-family-body, open-sans), sans-serif; }
       .dt-an-niveau:empty { display: none; }
       .dt-an-school { font-weight: 600; }
@@ -198,7 +209,7 @@ DT.register({
   mount(DT) {
     if (!DtAnalytics.beschikbaar(DT).length) return this.weg();
     const wrap = DT.deepQuery("att-attendance-dashboard")?.shadowRoot?.querySelector(".wrapper");
-    DT.navTegel(wrap, { id: "dt-an-tegel", titel: DtAnalytics.NAAM, tekst: "Dashboard, lesregistraties en opleidingen: de aanwezigheid van klassen in één overzicht", icoon: DtAnalytics.TEGEL, open: () => DtAnalytics.open(DT) });
+    DT.navTegel(wrap, { id: "dt-an-tegel", titel: DtAnalytics.NAAM, tekst: "De aanwezigheid van de school, een opleiding, een leerjaar of een klas in één overzicht", icoon: DtAnalytics.TEGEL, open: () => DtAnalytics.open(DT) });
     /* Het menu-item staat direct onder Magisters eigen Aanwezigheid. */
     const li = DT.menuItem({ id: "dt-menu-analytics", titel: DtAnalytics.NAAM, tip: "Analytics (Docent Tools)", icoon: DtAnalytics.ICOON, href: "#/aanwezigheid", klik: () => DtAnalytics.open(DT) });
     if (!li) return;
