@@ -10,6 +10,8 @@ const GEDEELD = {
   XLSX: "readonly",                       // lib/xlsx.full.min.js
   TardyKern: "writable",                  // modules/cb-kern.js
   LesOpslag: "writable",                  // modules/lesopslag.js
+  DtBron: "writable",                     // modules/bron.js
+  BronOpslag: "writable",                 // content/bron-opslag.js (alleen in de achtergrond)
   OplReken: "writable",                   // modules/opleidingen-reken.js
   MenuReken: "writable",                  // modules/hoofdmenu.js
   DtCb: "writable",                       // modules/cb.js, aangevuld door modules/cb-*.js
@@ -22,7 +24,7 @@ const GEDEELD = {
   DashCalc: "writable", DashOpslag: "writable", DashData: "writable", DashStijl: "writable", DashStijlPagina: "writable", DashUI: "writable", Dash: "writable", DashExport: "writable",   // dashboard/*.js
   d3: "readonly",                         // lib/d3.min.js
   DtAnalytics: "writable",                // modules/analytics.js
-  DtAanwezig: "writable", vzStats: "writable", vzLosseLessen: "writable", vzBron: "writable", docentenVan: "writable", isoWeek: "writable",   // modules/aanwezig-kern.js
+  DtAanwezig: "writable", vzStats: "writable", vzTel: "writable", vzLosseLessen: "writable", vzBron: "writable", docentenVan: "writable", isoWeek: "writable",   // modules/aanwezig-kern.js
   openLeerling: "writable", klasOf: "writable", jarigList: "writable", jarigCardHtml: "writable",   // modules/jarig.js
   dtWeekNummer: "writable",               // sidepanel/paneel.js
   DtKolom: "writable",                    // sidepanel/sidepanel.js

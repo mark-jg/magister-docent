@@ -3,11 +3,13 @@
  *
  * De map is dezelfde die op de pagina Opleidingen voor de back-up wordt gekozen (in IndexedDB "dt-opl", sleutel
  * "map"); de lessen staan in de submap "lesregistraties", één bestand per klas per schooljaar:
- *   { versie, host, klas, sj, op, tekst: [...], studenten: { id: { naam, van, tot, op, l: [...] } } }
+ *   { versie, host, klas, sj, op, tekst: [...], studenten: { id: { naam, van, tot, op, l: [...], x: [...] } } }
  * Per student: van en tot (jjjj-mm-dd) is het bereik dat is opgehaald, op het moment van de laatste aanvulling
  * en vol dat van de laatste keer dat alles in één keer is opgehaald (beide ms). Een les is een rij
- * [id, begin in minuten, duur in minuten, vak, docent, categorie, registraties], waarin de teksten verwijzen naar
- * de lijst `tekst`; zo blijft een bestand van een heel schooljaar klein.
+ * [id, begin in minuten, duur in minuten, vak, docent, categorie, registraties, vakcode, vaknaam, docentcode,
+ * docentnaam, lokaal, lesuur, soort, vlag], waarin de teksten verwijzen naar de lijst `tekst`; zo blijft een bestand
+ * van een heel schooljaar klein. De velden vanaf vakcode komen uit het rooster (DtLesmomenten.verrijk); vlag 1 =
+ * geen vakcode in het rooster, 2 = les buiten het rooster. x zijn de vervallen lessen, in dezelfde vorm.
  *
  * Wat ouder is dan twee weken vóór de vorige keer verandert in de praktijk niet meer en blijft staan; de laatste
  * weken worden opnieuw opgehaald, omdat registraties achteraf nog wijzigen (zoals de jaaropslag van Opleidingen).
@@ -16,7 +18,7 @@
  * Bedoeld als gedeelde bron: Lesregistraties gebruikt het nu; andere onderdelen die per klas ophalen kunnen
  * dezelfde bestanden lezen met LesOpslag.lees(map, klas). */
 const LesOpslag = {
-  VERSIE: 1,
+  VERSIE: 2,   // 2: de roostervelden per les (vakcode, docentcode, lokaal, lesuur) en de vervallen lessen erbij
   SUB: "lesregistraties",
   VERS: 10 * 60e3,   // zo lang geldt een bijgewerkte student als vers (zoals vzBron)
   TERUG: 14,         // dagen vóór de vorige keer die opnieuw worden opgehaald
@@ -31,10 +33,19 @@ const LesOpslag = {
   pak(lessen, tekst) {
     const plek = new Map(tekst.map((t, i) => [t, i]));
     const nr = (t) => { t = String(t ?? ""); if (!plek.has(t)) { plek.set(t, tekst.length); tekst.push(t); } return plek.get(t); };
-    return lessen.map((l) => [l.id ?? null, Math.round(l.begin.getTime() / 60000), Math.round((l.einde - l.begin) / 60000), nr(l.vak), nr(l.docent), nr(l.cat), nr(l.regs)]);
+    return (lessen || []).map((l) => {
+      const rij = [l.id ?? null, Math.round(l.begin.getTime() / 60000), Math.round((l.einde - l.begin) / 60000), nr(l.vak), nr(l.docent), nr(l.cat), nr(l.regs)], m = l.m;
+      if (m) rij.push(nr(m.vakcode), nr(m.vaknaam), nr(m.docent), nr(m.docentnaam), nr(m.lokaal), nr(m.lesuur), nr(m.type), (m.zonderCode ? 1 : 0) | (l.los ? 2 : 0));
+      return rij;
+    });
   },
   uitpak(rijen, tekst) {
-    return (rijen || []).map(([id, b, duur, v, d, c, r]) => ({ id, begin: new Date(b * 60000), einde: new Date((b + duur) * 60000), vak: tekst[v] ?? "", docent: tekst[d] ?? "", cat: tekst[c] || "OK", extra: 0, regs: tekst[r] ?? "" }));
+    const t = (i) => tekst[i] ?? "";
+    return (rijen || []).map(([id, b, duur, v, d, c, r, ...m]) => {
+      const l = { id, begin: new Date(b * 60000), einde: new Date((b + duur) * 60000), vak: t(v), docent: t(d), cat: tekst[c] || "OK", extra: 0, regs: t(r) };
+      if (m.length >= 8) { l.m = { vakcode: t(m[0]), vaknaam: t(m[1]), docent: t(m[2]), docentnaam: t(m[3]), lokaal: t(m[4]), lesuur: t(m[5]), type: t(m[6]), zonderCode: !!(m[7] & 1) }; l.los = !!(m[7] & 2); }
+      return l;
+    });
   },
   /* Wat er van een student moet worden opgehaald voor het bereik van..tot: { begin, vol }.
    *   begin null: niets, de opslag dekt het (of is net bijgewerkt);
@@ -132,26 +143,34 @@ const LesOpslag = {
     dlg.showModal(); knop.focus();
   },
   bestand(klas, sj) { return `${location.host}-${klas}-${sj}`.replace(/[^a-z0-9.-]/gi, "_") + ".json"; },
-  /* Het bestand van een klas: { tekst, studenten: { id: { naam, van, tot, op, lessen } } }, of null. */
+  /* Het record van een klas maken en lezen, zonder schijf: zo delen de map en de opslag in de extensie (BronOpslag)
+   * één formaat. */
+  maak(klas, studenten, sj = this.sjJaar()) {
+    const tekst = [], uit = {};
+    for (const [id, st] of Object.entries(studenten)) uit[id] = { naam: st.naam, van: st.van, tot: st.tot, op: st.op, vol: st.vol || 0, l: this.pak(st.lessen, tekst), x: this.pak(st.vervallen, tekst) };
+    return { versie: this.VERSIE, host: location.host, klas, sj, op: Date.now(), tekst, studenten: uit };
+  },
+  /* { op, studenten: { id: { naam, van, tot, op, vol, lessen, vervallen } } }, of null als het record niet bij deze
+   * klas hoort of van een oudere versie is (dan wordt de klas één keer opnieuw opgehaald). */
+  ontleed(b, klas) {
+    if (!b || b.versie !== this.VERSIE || b.host !== location.host || b.klas !== klas) return null;
+    const studenten = {};
+    for (const [id, st] of Object.entries(b.studenten || {})) studenten[id] = { naam: st.naam, van: st.van, tot: st.tot, op: st.op, vol: st.vol || 0, lessen: this.uitpak(st.l, b.tekst || []), vervallen: this.uitpak(st.x, b.tekst || []) };
+    return { op: b.op, studenten };
+  },
+  /* Het bestand van een klas in de map, of null. */
   async lees(map, klas, sj = this.sjJaar()) {
     try {
       const tekst = await this.metLimiet((async () => {
         const dir = await map.getDirectoryHandle(this.SUB);
         return (await (await dir.getFileHandle(this.bestand(klas, sj))).getFile()).text();
       })(), 15000, null);
-      if (tekst == null) return null;
-      const b = JSON.parse(tekst);
-      if (!b || b.versie !== this.VERSIE || b.host !== location.host || b.klas !== klas) return null;
-      const studenten = {};
-      for (const [id, st] of Object.entries(b.studenten || {})) studenten[id] = { naam: st.naam, van: st.van, tot: st.tot, op: st.op, vol: st.vol || 0, lessen: this.uitpak(st.l, b.tekst || []) };
-      return { op: b.op, studenten };
+      return tekst == null ? null : this.ontleed(JSON.parse(tekst), klas);
     } catch { return null; }   // nog geen bestand, of niet te lezen (OneDrive synchroniseert nog)
   },
   async schrijf(map, klas, studenten, sj = this.sjJaar()) {
-    const tekst = [], uit = {};
-    for (const [id, st] of Object.entries(studenten)) uit[id] = { naam: st.naam, van: st.van, tot: st.tot, op: st.op, vol: st.vol || 0, l: this.pak(st.lessen, tekst) };
     const dir = await map.getDirectoryHandle(this.SUB, { create: true });
     const w = await (await dir.getFileHandle(this.bestand(klas, sj), { create: true })).createWritable();
-    await w.write(JSON.stringify({ versie: this.VERSIE, host: location.host, klas, sj, op: Date.now(), tekst, studenten: uit })); await w.close();
+    await w.write(JSON.stringify(this.maak(klas, studenten, sj))); await w.close();
   },
 };

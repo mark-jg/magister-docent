@@ -7,9 +7,10 @@
  *   1. De ingangen staan in analytics.js (tegel, hoofdmenu, zijkolom en commandopalet): die roepen open() aan.
  *   2. Openen en sluiten van de pagina; de pagina zelf staat in dashboard/app.js (Dash).
  *   3. Het ophalen: de klassen en de gegevens van één klas, met dezelfde aanroepen als de aanwezigheidsexport en de
- *      Bespreeklijst (leerlingen zoeken, per leerling registraties en rooster via vzBron, tellen met vzStats, rijen
+ *      Bespreeklijst (leerlingen zoeken, per leerling registraties en rooster via de gedeelde bron DtBron, rijen
  *      per les met DtLesmomenten.bouw) en met dezelfde controle. Er komt geen nieuwe API-route bij.
- * Alles blijft in dit tabblad; alleen "Lokaal bewaren" zet gegevens (via de achtergrond) in de opslag van de extensie. */
+ * De lessen per klas staan in de gedeelde opslag van Analytics (in de extensie, zie bron.js); het dashboard zelf
+ * (de gekozen klassen en hun pakketten) blijft in dit tabblad, tenzij "Lokaal bewaren" aan staat. */
 var DtDashPak = (() => {
   "use strict";
   /* Wat een les voor een student was, zoals het dashboard het telt. Geen registratie en een registratie van een
@@ -118,30 +119,28 @@ DT.register({
       periodes: (DT.periodes?.() || []).map((p) => ({ id: p.id, naam: p.naam, begin: p.begin.getTime(), einde: p.einde.getTime() })) };
   },
 
-  /* Eén klas over een periode. voortgang(i, n, tekst) wordt na elke leerling aangeroepen; gooit die een fout
-   * (Annuleren), dan stopt het ophalen. */
+  /* Eén klas over een periode, via de gedeelde bron (DtBron): een klas die al bewaard is hoeft alleen de laatste
+   * weken op te halen, en wat Lesregistraties ophaalde is hier meteen te gebruiken. voortgang(i, n, tekst) wordt
+   * na elke leerling aangeroepen; gooit die een fout (Annuleren), dan stopt het ophalen en blijft bewaard wat er al
+   * was. */
   async haal(DT, { klas, van, tot }, voortgang) {
     const X = DT.module("aanwezigexport");
-    if (!X || typeof vzBron === "undefined" || typeof DtLesmomenten === "undefined") throw new Error("De aanwezigheidsexport is niet geladen; herlaad het Magister-tabblad.");
+    if (!X || typeof DtBron === "undefined" || typeof DtLesmomenten === "undefined") throw new Error("De aanwezigheidsexport is niet geladen; herlaad het Magister-tabblad.");
     const periode = { van: new Date(van), tot: new Date(Math.min(tot, Date.now())) };
-    let i = 0, n = 0;
-    const api = (url) => DT.apiRetry(url, { opWachten: () => voortgang(i, n, "even wachten, Magister vraagt om rustiger aan te doen…") });
-    const { items, status } = await DtAanwezig.zoekKlas(DT, klas, { api });
-    if (!items) throw new Error(`De leerlingen van ${klas} ophalen lukte niet (Magister antwoordde ${status || "niet"}).`);
-    const lln = items.map((x) => DtAanwezig.leerling(x, klas))
-      .filter((x) => x.id != null).sort((a, b) => a.achternaam.localeCompare(b.achternaam, "nl") || a.naam.localeCompare(b.naam, "nl"));
-    if (!lln.length) throw new Error(`Geen leerlingen gevonden in ${klas}.`);
-    n = lln.length; voortgang(0, n, "");
-    /* Zoals de klas-export: twee tegelijk, met een korte pauze, en de periode altijd vers. */
-    const uit = [];
-    await DtAanwezig.samen(lln, async (l) => {
-      const b = await vzBron.haal(l.id, periode.van, periode.tot, { api, pauze: 150, vers: true });
-      const S = b.regs && b.rooster ? vzStats(b.regs, b.rooster, periode.van, periode.tot) : null;
-      uit.push({ l, S, rooster: b.rooster });
-      i++; voortgang(i, n, "");
-    });
-    uit.sort((a, b) => lln.indexOf(a.l) - lln.indexOf(b.l));
-    const leerlingen = uit.map(({ l, S, rooster }) => ({ naam: l.naam, stam: l.stam, klas, S, rooster }));
+    let gemeld = -1;
+    const r = await DtBron.werkBij(DT, [klas], periode, (i, n, tekst, soort) => {
+      if (soort === "wacht") voortgang(i, n, "even wachten, Magister vraagt om rustiger aan te doen…");
+      else if (soort === "student" || soort === "klaar") while (gemeld < i) voortgang(++gemeld, n, "");   // twee tegelijk: elke stand één keer
+    }, { vers: true });
+    return this.pakket(DT, klas, periode, r.studenten);
+  },
+  /* Het pakket voor het dashboard uit de studenten van de bron ([{ l, lessen, vervallen, fout }]). Rekent alleen. */
+  pakket(DT, klas, periode, studenten) {
+    const X = DT.module("aanwezigexport");
+    const uit = studenten.filter((x) => x.l.id != null).sort((a, b) => a.l.achternaam.localeCompare(b.l.achternaam, "nl") || a.l.naam.localeCompare(b.l.naam, "nl"))
+      .map(({ l, lessen, vervallen, fout }) => ({ l, S: fout ? null : vzTel(lessen, lessen.filter((x) => x.los).length), vervallen }));
+    if (!uit.length) throw new Error(`Geen leerlingen gevonden in ${klas}.`);
+    const leerlingen = uit.map(({ l, S, vervallen }) => ({ naam: l.naam, stam: l.stam, klas, S, vervallen }));
     const lm = DtLesmomenten.bouw(leerlingen, { van: periode.van, tot: periode.tot, patronen: X.instellingen(DT).opAfspraak, periodes: DT.periodes?.() || [] });
     const check = DtLesmomenten.controle(lm.rijen, leerlingen, (t) => X.cijfers(t));
     return DtDashPak.maak({ klas, van: periode.van, tot: periode.tot, lm, check, versie: DT.version || "",

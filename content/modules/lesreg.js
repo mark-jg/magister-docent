@@ -134,9 +134,11 @@ DT.register({
     if (run !== this._run) return;
     const mapRegel = DT.el("p", { class: "dt-lr-zacht dt-lr-mapregel" });
     const toonMap = () => {
-      if (!map) return mapRegel.replaceChildren();
-      if (map.h) return mapRegel.replaceChildren(`Lijsten worden bewaard in de map "${map.h.name}" (submap ${O.SUB}); een volgende keer worden alleen de laatste weken bijgewerkt.${map.mag ? "" : map.wacht ? ` ${O.WACHT}` : " Chrome vraagt bij Ophalen om toegang tot de map."}`);
-      mapRegel.replaceChildren("Kies een map (op de computer of in OneDrive) om lijsten te bewaren: een volgende keer wordt dan alleen bijgewerkt wat nieuw is. Dezelfde map dient voor de back-up van Opleidingen. ", instellen);
+      /* De lijsten staan in de extensie; de map is een kopie voor wie een back-up wil of op twee computers werkt. */
+      const basis = "Lijsten worden op deze computer bewaard (in de extensie); een volgende keer worden alleen de laatste weken bijgewerkt.";
+      if (!map) return mapRegel.replaceChildren(basis);
+      if (map.h) return mapRegel.replaceChildren(`${basis} Een kopie gaat naar de map "${map.h.name}" (submap ${O.SUB}).${map.mag ? "" : map.wacht ? ` ${O.WACHT}` : " Chrome vraagt bij Ophalen om toegang tot de map."}`);
+      mapRegel.replaceChildren(`${basis} Wil je ook een kopie in een map (op de computer of in OneDrive)? `, instellen);
     };
     /* De map kies je in de zijkolom (Meer › Back-up en opslag); hier alleen de stand en een knop daarheen. */
     const instellen = DT.el("button", { type: "button", class: "dt-lr-link", text: "Map instellen" });
@@ -155,7 +157,7 @@ DT.register({
       if (map?.h && !map.mag) {
         status.textContent = "Toegang tot de map vragen…";
         map.mag = await O.toegang(map.h); toonMap();
-        if (!map.mag) DT.toast(`Geen toegang tot de map: er wordt nu niets bewaard. ${map.wacht ? O.WACHT : ""}`.trim(), "err", 7000);
+        if (!map.mag) DT.toast(`Geen toegang tot de map: er gaat nu geen kopie heen. De lijst wordt wel in de extensie bewaard. ${map.wacht ? O.WACHT : ""}`.trim(), "info", 7000);
       }
       resultaat.replaceChildren(); kaart.style.display = ""; toonBezig(true);
       this.ronde(DT, klasNamen, p, { map: map?.mag ? map.h : null, vol: wijze === "vol", vers: wijze === "aanvullen", klasTekst });
@@ -233,7 +235,7 @@ DT.register({
     } catch (e) {
       r.bezig = false;
       const gestopt = String(e?.message) === "afgebroken";
-      r.fout = gestopt ? `Gestopt.${opties.map ? " Wat al was opgehaald staat in de map." : ""}` : `Er ging iets mis: ${e?.message || e}`;
+      r.fout = gestopt ? "Gestopt. Wat al was opgehaald is bewaard." : `Er ging iets mis: ${e?.message || e}`;
       if (this._ui) { DT.taak("lesreg", null); this._ui.fout(r.fout); r.fout = ""; }
       else if (gestopt) { DT.taak("lesreg", null); r.fout = ""; }
       else DT.taak("lesreg", { titel: "Lesregistraties", tekst: r.fout, fout: true, open });
@@ -253,55 +255,7 @@ DT.register({
   /* Met een map (LesOpslag): per student alleen ophalen wat de bewaarde lijst nog niet dekt, meestal de laatste
    * weken, en het resultaat weer bewaren. De opslag geldt voor het lopende schooljaar; een periode die eerder
    * begint wordt gewoon in haar geheel opgehaald. bron: waar de gegevens van deze lijst vandaan kwamen. */
-  async ophalen(DT, klassen, per, voortgang, { map = null, vol = false, vers = false } = {}) {
-    const O = LesOpslag, nu = new Date(), peil = this.ymd(nu);
-    const api = (url) => DT.apiRetry(url, { opWachten: () => voortgang(klaar, lln.length, "Even wachten: Magister vraagt om rustiger aan te doen…") });
-    const lln = [];
-    let klaar = 0;
-    for (const klas of klassen) {
-      voortgang(0, 1, `Klas ${klas} ophalen…`);
-      const z = await DtAanwezig.zoekKlas(DT, klas, { api, peil });
-      if (!z.items) throw new Error(`klas ${klas} ophalen lukte niet (Magister antwoordde ${z.status === 429 ? "te veel aanvragen" : z.status || "niet"})`);
-      for (const x of z.items) if (!lln.some((l) => l.id === x.id)) lln.push(DtAanwezig.leerling(x, klas));
-    }
-    lln.sort((a, b) => a.klas.localeCompare(b.klas, "nl", { numeric: true }) || a.achternaam.localeCompare(b.achternaam, "nl"));
-    const metMap = !!map && per.van >= new Date(O.sjJaar(nu), 7, 1);
-    const bewaard = {}, gewijzigd = new Set(), bron = { map: metMap ? map.name : null, uit: 0, deels: 0, geheel: 0, oud: 0, op: Date.now(), fout: null };
-    if (metMap) for (const klas of klassen) { voortgang(0, 1, `Bewaarde lijst van ${klas} lezen…`); bewaard[klas] = await O.lees(map, klas) || { studenten: {} }; }
-    const werk = lln.slice(), uit = [];
-    const doe = async () => {
-      while (werk.length) {
-        const l = werk.shift(), id = String(l.id), st = metMap ? bewaard[l.klas].studenten[id] : null, dekt = !!st?.van && st.van <= O.ymd(per.van);
-        /* Volledig controleren: alles wat er van de student bewaard is opnieuw, niet alleen deze periode. */
-        const eerste = vol && st?.van && O.datum(st.van) < per.van ? O.datum(st.van) : per.van;
-        const p = metMap ? O.plan(vol ? null : st, eerste, per.tot, nu, vers) : { begin: per.van, vol: true }, tot = metMap ? nu : per.tot;
-        voortgang(klaar, lln.length, `Student ${klaar + 1} van ${lln.length}: ${l.naam}${!p.begin ? " (uit de map)" : p.vol ? "" : " (laatste weken aanvullen)"}`);
-        let lessen = st ? st.lessen : null, fout = null;
-        if (!p.begin) bron.uit++;
-        else {
-          const { regs, rooster, status } = await vzBron.haal(l.id, p.begin, tot, { api, pauze: 120, vers: true });
-          if (regs && rooster) {
-            const nieuw = vzStats(regs, rooster, p.begin, tot).lessen, toen = Date.now();
-            lessen = p.vol ? nieuw : O.voeg(st.lessen, nieuw, p.begin);
-            if (metMap) { bewaard[l.klas].studenten[id] = { naam: l.naam, van: p.vol ? O.ymd(p.begin) : st.van, tot: O.ymd(nu), op: toen, vol: p.vol ? toen : st.vol || 0, lessen }; gewijzigd.add(l.klas); }
-            if (p.vol) bron.geheel++; else bron.deels++;
-          } else if (dekt) bron.oud++;   // ophalen mislukte: wat er stond blijft staan
-          else { lessen = null; fout = status.regs !== 200 ? status.regs : status.rooster; }
-        }
-        /* Voor de samenvatting: de oudste aanvulling en de oudste volledige controle van de studenten in de lijst. */
-        const rec = metMap && !fout ? bewaard[l.klas].studenten[id] : null;
-        if (rec) { bron.aangevuld = Math.min(bron.aangevuld ?? Infinity, rec.op || 0); bron.volledig = Math.min(bron.volledig ?? Infinity, rec.vol || 0); }
-        uit.push({ l, lessen: !lessen ? [] : metMap ? O.binnen(lessen, per.van, per.tot) : lessen, fout });
-        klaar++;
-      }
-    };
-    /* Ook na afbreken of een fout: wat al is opgehaald gaat naar de map. */
-    try { await Promise.all([doe(), doe()]); }
-    finally { for (const klas of gewijzigd) try { await O.schrijf(map, klas, bewaard[klas].studenten); } catch (e) { bron.fout = String(e?.message || e); } }
-    voortgang(lln.length, lln.length, "");
-    uit.sort((x, y) => lln.indexOf(x.l) - lln.indexOf(y.l));
-    return { per, klassen, studenten: uit, bron };
-  },
+  ophalen(DT, klassen, per, voortgang, opties = {}) { return DtBron.werkBij(DT, klassen, per, voortgang, opties); },
 
   /* ---------- berekenen ---------- */
   past(l) { const f = this._filter; return (!f.vakken.size || f.vakken.has(l.vak)) && (!f.docenten.size || (l.docent || "").split(", ").some((d) => f.docenten.has(d))); },
@@ -431,16 +385,17 @@ DT.register({
     const grafiek = this.weekGrafiek(DT);
     /* Wat er gekozen is, in één oogopslag; de keuzes zelf komen terug met "Andere selectie". */
     const b = d.bron || {}, n = d.studenten.length, O = LesOpslag;
-    const dagen = b.volledig ? Math.floor((Date.now() - b.volledig) / 864e5) : null, teOud = !!b.map && (dagen == null || dagen >= O.CONTROLE);
-    const bron = !b.map ? `Uit Magister opgehaald om ${this.tijd(new Date(b.op || Date.now()))}. Niet bewaard${window.showDirectoryPicker ? ": er is geen map gekozen, of de periode begint vóór dit schooljaar" : ""}.`
-      : [`Bewaard in de map "${b.map}".`, b.uit === n ? "Er is nu niets opnieuw opgehaald." : b.uit ? `${b.uit} van ${n} studenten kwamen uit de map.` : "", b.deels ? `Van ${b.deels} zijn de laatste weken aangevuld.` : "", b.geheel ? `${b.geheel} ${b.geheel === 1 ? "is" : "zijn"} helemaal opgehaald.` : "",
-        b.oud ? `Bij ${b.oud} lukte het ophalen niet: daar staat de vorige stand.` : "", b.fout ? `Bewaren lukte niet (${b.fout}).` : ""].filter(Boolean).join(" ");
+    const dagen = b.volledig ? Math.floor((Date.now() - b.volledig) / 864e5) : null, teOud = !!b.bewaard && (dagen == null || dagen >= O.CONTROLE);
+    const bron = !b.bewaard ? `Uit Magister opgehaald om ${this.tijd(new Date(b.op || Date.now()))}. Niet bewaard: de periode begint vóór dit schooljaar.`
+      : [b.bewaard === "map" ? `Bewaard in de map "${b.map}".` : `Bewaard op deze computer${b.map ? `, met een kopie in de map "${b.map}"` : ""}.`, b.overgenomen ? `${b.overgenomen} ${b.overgenomen === 1 ? "klas is" : "klassen zijn"} uit de map overgenomen.` : "",
+        b.uit === n ? "Er is nu niets opnieuw opgehaald." : b.uit ? `${b.uit} van ${n} studenten waren al bewaard.` : "", b.deels ? `Van ${b.deels} zijn de laatste weken aangevuld.` : "", b.geheel ? `${b.geheel} ${b.geheel === 1 ? "is" : "zijn"} helemaal opgehaald.` : "",
+        b.oud ? `Bij ${b.oud} lukte het ophalen niet: daar staat de vorige stand.` : "", b.fout ? `Bewaren lukte niet (${b.fout}).` : "", b.mapFout ? `De kopie naar de map lukte niet (${b.mapFout}).` : ""].filter(Boolean).join(" ");
     const rij = (label, ...waarde) => DT.el("div", {}, [DT.el("dt", { text: label }), DT.el("dd", {}, waarde)]);
     /* Na een tijd zonder volledige controle: wijzigingen in oudere lessen kunnen gemist zijn. */
     const controleer = DT.el("button", { type: "button", class: "dt-lr-link", text: "Nu volledig controleren" }); controleer.addEventListener("click", () => this._opnieuw?.("vol"));
     const melding = teOud ? DT.el("p", { class: "dt-lr-melding", role: "note" }, [dagen == null ? "Deze lijst is nog niet volledig gecontroleerd. " : `De laatste volledige controle is ${dagen} dagen geleden. Wijzigingen in lessen van langer dan twee weken terug zijn sindsdien niet meegenomen. `, controleer]) : null;
     const keuze = DT.el("dna-card", { class: "dt-lr-kaart dt-lr-keuze" }, [
-      kaartkop("Selectie", "", ...(b.map ? [this.knop(DT, "Aanvullen", () => this._opnieuw?.("aanvullen"), false, "klein"), this.knop(DT, "Volledig controleren", () => this._opnieuw?.("vol"), false, "klein")] : [this.knop(DT, "Opnieuw ophalen", () => this._opnieuw?.(""), false, "klein")]),
+      kaartkop("Selectie", "", ...(b.bewaard ? [this.knop(DT, "Aanvullen", () => this._opnieuw?.("aanvullen"), false, "klein"), this.knop(DT, "Volledig controleren", () => this._opnieuw?.("vol"), false, "klein")] : [this.knop(DT, "Opnieuw ophalen", () => this._opnieuw?.(""), false, "klein")]),
         this.knop(DT, "Andere selectie", () => this._andere?.(), false, "klein")),
       melding,
       DT.el("dl", { class: "dt-lr-keuzes" }, [
@@ -449,8 +404,8 @@ DT.register({
         rij("Vak", f.vakken.size ? [...f.vakken].join(", ") : `alle ${vakken.length} vakken`),
         rij("Docent", f.docenten.size ? [...f.docenten].join(", ") : `alle ${docenten.length} docenten`),
         rij("In deze lijst", `${n} ${n === 1 ? "student" : "studenten"} · ${totaal.telt} lessen · ${totaal.pct ?? "—"}% aanwezig`),
-        b.map ? rij("Laatst aangevuld", this.moment(b.aangevuld)) : null,
-        b.map ? rij("Volledig gecontroleerd", `${this.moment(b.volledig)}${dagen > 1 ? ` (${dagen} dagen geleden)` : ""}`) : null,
+        b.bewaard ? rij("Laatst aangevuld", this.moment(b.aangevuld)) : null,
+        b.bewaard ? rij("Volledig gecontroleerd", `${this.moment(b.volledig)}${dagen > 1 ? ` (${dagen} dagen geleden)` : ""}`) : null,
         rij("Gegevens", bron),
       ])]);
     doel.replaceChildren(...[

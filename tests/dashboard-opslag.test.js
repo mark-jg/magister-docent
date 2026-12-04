@@ -54,7 +54,7 @@ test("onderhoud (ook vanuit de achtergrond): volgt de gekozen termijn, en wist a
   assert.strictEqual(await O.onderhoud(T0 + 8 * DAG), 1, "staat bewaren uit, dan hoort er niets te staan");
   assert.deepStrictEqual(await O.alle(), []);
   const bg = lees("background.js");
-  assert.match(bg, /importScripts\("content\/defaults\.js", "dashboard\/data\.js"\)/); assert.match(bg, /DashOpslag\.onderhoud\(\)/);
+  assert.match(bg, /importScripts\("content\/defaults\.js", "dashboard\/data\.js"/); assert.match(bg, /DashOpslag\.onderhoud\(\)/);
 });
 
 test("Alle gegevens wissen maakt de opslag leeg", async () => {

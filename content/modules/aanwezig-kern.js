@@ -242,6 +242,12 @@ function vzStats(regs, rooster, van, tot) {
     /* Vrijstelling is met toestemming: geen verzuim, en de les valt buiten het percentage. */
     l.cat = abs ? (abs.type === "AB" ? (abs.ok ? "AB_OK" : "AB_NO") : abs.type) : rs.some((r) => r.type === "VR") ? "VR" : (rs.some((r) => r.type === "TL") ? "TL" : "OK");
   }
+  return vzTel(lessen, onbekend);
+}
+/* De telling van vzStats over lessen die al een categorie hebben (zoals ze bewaard zijn): totaal, en per vak,
+ * docent, dag, uur, week en maand. onbekend: het aantal registraties bij een les buiten het rooster. */
+function vzTel(lessen, onbekend = 0) {
+  const DAG = ["zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"];
   const mk = (label, sub = "") => ({ label, sub, lessen: 0, afwezig: 0, ongeoorloofd: 0, teLaat: 0, vrij: 0, ziek: 0, per: {}, pct: 0 });
   const add = (g, l) => { g.lessen++; g.per[l.cat] = (g.per[l.cat] || 0) + 1; if (l.cat === "VR") g.vrij++; else if (!["OK", "TL"].includes(l.cat)) g.afwezig++; if (l.cat === "AB_NO") g.ongeoorloofd++; if (l.cat === "ZK") g.ziek++; if (l.cat === "TL") g.teLaat++; };
   const fin = (g) => { const telt = g.lessen - g.vrij; g.telt = telt; g.pct = DtAanwezig.pct(telt - g.afwezig, telt); return g; };

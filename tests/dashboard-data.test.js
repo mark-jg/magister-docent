@@ -48,9 +48,9 @@ function magister() {
       if (!m || m[3]) return { status: 404, json: null };
       return { status: 200, json: { items: m[2] === "afspraken" ? structuredClone(ROOSTER) : regsVan(+m[1]) } };
     } });
-  laad(["lib/xlsx.full.min.js", "content/defaults.js", "content/modules/aanwezig-kern.js", "content/modules/verzuiminzicht.js", "content/modules/aanwezig-lesmomenten.js", "content/modules/aanwezigexport.js", "content/modules/aanwezigdash.js"],
-    { DT, window: {}, document: {}, chrome: {}, location: { pathname: "/" }, ArrayBuffer, Uint16Array, Int32Array, Uint32Array, Float64Array, Buffer: undefined });
-  return { DT, mod: modules.aanwezigdash, urls };
+  const ctx = laad(["lib/xlsx.full.min.js", "content/defaults.js", "content/modules/aanwezig-kern.js", "content/modules/verzuiminzicht.js", "content/modules/aanwezig-lesmomenten.js", "content/modules/aanwezigexport.js", "content/modules/aanwezigdash.js", "content/modules/lesopslag.js", "content/modules/bron.js"],
+    { DT, window: {}, document: {}, chrome: {}, location: { pathname: "/" }, ArrayBuffer, Uint16Array, Int32Array, Uint32Array, Float64Array, Buffer: undefined }, ["DtBron", "LesOpslag"]);
+  return { DT, mod: modules.aanwezigdash, urls, bron: ctx.uit };
 }
 /* De dashboardpagina zonder scherm: de berekeningen, het samenvoegen en de bouwers van de export, met fetch en
  * XMLHttpRequest die elke aanroep onthouden. */
@@ -255,4 +255,19 @@ test("status per student: langdurig ziek of gaat stoppen telt niet mee op klasni
   const app = lees("dashboard/app.js");
   assert.match(app, /if \(this\.inst\.bewaren\) \{ try \{ await DashOpslag\.zet\(pk\.klas, pk,/); assert.match(app, /if \(oud && oud\.status\) pakket\.status = /);
   assert.ok(!/storage\.(sync|local)/.test(app), "de status staat niet in chrome.storage");
+});
+
+test("gedeelde bron: bewaarde lessen geven precies hetzelfde pakket als vers opgehaalde", async () => {
+  const { pakketten: [pa] } = await alles(), m = magister(), { DtBron, LesOpslag: O } = m.bron;
+  const per = { van: VAN, tot: TOT };
+  const r = await DtBron.werkBij(m.DT, ["TST1A"], per, () => {}, { opslag: null });
+  /* Heen en terug door het bewaarformaat, zoals het via de achtergrond (JSON) gaat. */
+  const st = Object.fromEntries(r.studenten.map((x) => [x.l.id, { naam: x.l.naam, van: "2025-11-17", tot: "2025-11-28", op: 1, vol: 1, lessen: x.lessen, vervallen: x.vervallen }]));
+  const terug = O.ontleed(JSON.parse(JSON.stringify(O.maak("TST1A", st, 2025))), "TST1A");
+  assert.ok(Object.values(terug.studenten).some((s) => s.vervallen.length), "de vervallen les is bewaard");
+  const uit = r.studenten.map((x) => ({ l: x.l, fout: null, lessen: terug.studenten[x.l.id].lessen, vervallen: terug.studenten[x.l.id].vervallen }));
+  const pb = kaal(m.mod.pakket(m.DT, "TST1A", per, uit));
+  for (const k of Object.keys(pa)) if (k !== "op" && k !== "opgehaald") assert.deepStrictEqual(pb[k], pa[k], `veld ${k}`);
+  /* Een record van de vorige versie (zonder roostervelden) telt niet: de klas wordt dan opnieuw opgehaald. */
+  assert.strictEqual(O.ontleed({ ...O.maak("TST1A", st, 2025), versie: 1 }, "TST1A"), null);
 });

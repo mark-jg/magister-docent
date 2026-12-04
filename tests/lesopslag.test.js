@@ -28,8 +28,8 @@ const { DT, modules } = metRegister({ isTop: true, periodes: () => [], taak: (id
   for (let d = new Date(`${van}T09:00:00`); d <= new Date(`${tot}T23:00:00`); d.setDate(d.getDate() + 1)) if (d.getDay() % 6) items.push({ id: `${id}-${d.getTime() / 36e5}`, start: d.toISOString(), einde: new Date(d.getTime() + 36e5).toISOString(), vakken: [{ naam: "Engels" }], onderwijstijd: 1 });
   return { status: 200, json: { items } };
 } });
-const ctx = laad(["content/modules/aanwezig-kern.js", "content/modules/verzuiminzicht.js", "content/modules/lesopslag.js", "content/modules/lesreg.js"], { DT, window: {}, document: {}, location: { host: "school.magister.net" } }, ["LesOpslag"]);
-const O = ctx.uit.LesOpslag, lesreg = modules.lesreg;
+const ctx = laad(["content/modules/aanwezig-kern.js", "content/modules/verzuiminzicht.js", "content/modules/aanwezig-lesmomenten.js", "content/modules/lesopslag.js", "content/modules/bron.js", "content/modules/lesreg.js"], { DT, window: {}, document: {}, location: { host: "school.magister.net" } }, ["LesOpslag", "DtBron"]);
+const O = ctx.uit.LesOpslag, B = ctx.uit.DtBron, lesreg = modules.lesreg;
 
 test("lessen inpakken en uitpakken: gelijke teksten staan één keer in het bestand", () => {
   const les = (dag, vak, cat) => ({ id: dag, begin: new Date(2026, 10, dag, 9), einde: new Date(2026, 10, dag, 9, 50), vak, docent: "J. Jansen", cat, regs: cat === "OK" ? "" : "te laat (ongeoorloofd)" });
@@ -130,4 +130,62 @@ test("een ronde loopt door zonder pagina: de stand staat in het hoofdmenu en het
   await lesreg.ronde(DT, ["MIP1A"], per, {});
   assert.match(fout, /^Gestopt/); assert.strictEqual(lesreg._ronde.bezig, false);
   lesreg._ui = null;
+});
+
+/* ---------- de gedeelde bron (content/modules/bron.js) met de opslag in de extensie (content/bron-opslag.js) ---------- */
+require("fake-indexeddb/auto");
+const { BronOpslag } = laad("content/bron-opslag.js", { indexedDB: globalThis.indexedDB }, ["BronOpslag"]).uit;
+/* De plek zoals DtBron.plek() die geeft, maar rechtstreeks op de opslag in plaats van via een bericht. */
+const HOST = "school.magister.net";
+const plek = () => ({ naam: "extensie",
+  lees: async (klas, sj = O.sjJaar()) => O.ontleed(await BronOpslag.voerUit("lees", [klas, sj], HOST), klas),
+  schrijf: async (klas, st, sj = O.sjJaar()) => { await BronOpslag.voerUit("schrijf", [kaal(O.maak(klas, st, sj))], HOST); } });
+
+test("gedeelde bron: bewaart in de extensie, werkt daarna alleen de laatste weken bij, en zet een kopie in de map", async () => {
+  await BronOpslag.wis();
+  const nu = new Date(), van = new Date(nu.getFullYear(), nu.getMonth(), nu.getDate() - 56), per = { key: "8w", naam: "Laatste 8 weken", van, tot: nu };
+  if (van < new Date(O.sjJaar(nu), 7, 1)) return;   // rond de zomer valt de periode vóór het schooljaar: dan wordt er niets bewaard
+  api.urls.length = 0;
+  const begins = () => api.urls.filter((u) => /afspraken/.test(u)).map((u) => /begin=([\d-]+)/.exec(u)[1]);
+  const eerste = await B.werkBij(DT, ["MIP1A"], per, () => {}, { opslag: plek() });
+  assert.strictEqual(eerste.bron.bewaard, "extensie"); assert.strictEqual(eerste.bron.map, null); assert.strictEqual(eerste.bron.geheel, 2);
+  assert.deepStrictEqual(kaal(await BronOpslag.lijst(HOST)), [{ klas: "MIP1A", sj: O.sjJaar(nu), op: (await BronOpslag.lijst(HOST))[0].op, studenten: 2 }]);
+  /* Meteen daarna: alles komt uit de opslag, zonder aanvraag per student. */
+  api.urls.length = 0;
+  const meteen = await B.werkBij(DT, ["MIP1A"], per, () => {}, { opslag: plek() });
+  assert.strictEqual(meteen.bron.uit, 2); assert.deepStrictEqual(begins(), []);
+  assert.deepStrictEqual(kaal(meteen.studenten.map((s) => s.lessen.length)), kaal(eerste.studenten.map((s) => s.lessen.length)));
+  /* Aanvullen met een map erbij: alleen de laatste weken, en de map krijgt een kopie. */
+  const map = nepMap(); api.urls.length = 0;
+  const aangevuld = await B.werkBij(DT, ["MIP1A"], per, () => {}, { opslag: plek(), map, vers: true });
+  assert.strictEqual(aangevuld.bron.deels, 2); assert.strictEqual(aangevuld.bron.map, "Gedeeld"); assert.strictEqual(aangevuld.bron.mapFout, null);
+  assert.ok(begins().every((b) => b > O.ymd(van)), "niet opnieuw vanaf het begin");
+  assert.strictEqual(Object.keys(map.mappen.lesregistraties.bestanden).length, 1, "de kopie staat in de map");
+  /* Een andere school krijgt niets te zien, en schrijven voor een andere school wordt geweigerd. */
+  assert.strictEqual(await BronOpslag.voerUit("lees", ["MIP1A", O.sjJaar(nu)], "anders.magister.net"), null);
+  await assert.rejects(BronOpslag.voerUit("schrijf", [kaal(O.maak("MIP1A", {}))], "anders.magister.net"), /andere school/);
+  await assert.rejects(BronOpslag.voerUit("ruimOp", [], HOST), /onbekende bewerking/);
+});
+
+test("gedeelde bron: een klas die alleen in de map staat wordt één keer overgenomen; de kopie mag mislukken", async () => {
+  await BronOpslag.wis();
+  const nu = new Date(), van = new Date(nu.getFullYear(), nu.getMonth(), nu.getDate() - 56), per = { key: "8w", naam: "Laatste 8 weken", van, tot: nu };
+  if (van < new Date(O.sjJaar(nu), 7, 1)) return;
+  const map = nepMap();
+  await B.werkBij(DT, ["MIP1A"], per, () => {}, { opslag: null, map });   // zoals vóór deze opslag: alleen de map
+  assert.strictEqual((await BronOpslag.lijst(HOST)).length, 0);
+  api.urls.length = 0;
+  const over = await B.werkBij(DT, ["MIP1A"], per, () => {}, { opslag: plek(), map });
+  assert.strictEqual(over.bron.overgenomen, 1); assert.strictEqual(over.bron.uit, 2, "niets opnieuw opgehaald");
+  assert.strictEqual(api.urls.filter((u) => /afspraken/.test(u)).length, 0);
+  assert.strictEqual((await BronOpslag.lijst(HOST))[0].studenten, 2, "de klas staat nu in de extensie");
+  const weer = await B.werkBij(DT, ["MIP1A"], per, () => {}, { opslag: plek(), map });
+  assert.strictEqual(weer.bron.overgenomen, 0);
+  /* De map is onbereikbaar: de ronde slaagt en de extensie houdt de gegevens. */
+  const stuk = { name: "Stuk", getDirectoryHandle: async () => { throw new Error("geen toegang"); } };
+  const zonder = await B.werkBij(DT, ["MIP1A"], per, () => {}, { opslag: plek(), map: stuk, vers: true });
+  assert.strictEqual(zonder.bron.fout, null); assert.match(zonder.bron.mapFout, /geen toegang/); assert.strictEqual(zonder.bron.deels, 2);
+  /* Opruimen: alleen wat ruim een jaar niet is bijgewerkt. */
+  assert.strictEqual(await BronOpslag.ruimOp(Date.now() + 30 * 864e5), 0);
+  assert.strictEqual(await BronOpslag.ruimOp(Date.now() + BronOpslag.OUD + 864e5), 1);
 });

@@ -109,8 +109,33 @@ var DtLesmomenten = (() => {
   const MIN_GROEP = 5;
   const isKlein = (m, min = MIN_GROEP) => m.n < min;
 
+  /* Zet bij elke les die vzStats telde de velden uit het rooster (l.m) en of ze buiten het rooster viel (l.los), en
+   * geeft de vervallen lessen in van..tot: [{ id, begin, einde, m }]. Daarna is het rooster niet meer nodig; zo
+   * kunnen de lessen bewaard worden (LesOpslag) en later zonder rooster tot dezelfde rijen leiden. */
+  function verrijk(lessen, rooster, van, tot) {
+    rooster = rooster || [];
+    const opId = new Map(), opStart = new Map();
+    for (const a of rooster) { const b = new Date(a.start || a.begin); if (a.id != null) opId.set(String(a.id), a); if (!isNaN(b)) opStart.set(b.getTime(), a); }
+    for (const l of lessen || []) {
+      const a = (l.id != null && opId.get(String(l.id))) || opStart.get(l.begin.getTime());
+      l.m = a ? velden(a) : zonderRooster(l); l.los = !a;
+    }
+    /* Vervallen lessen staan niet bij de getelde lessen (ze tellen nergens mee); ze komen uit hetzelfde rooster. */
+    const vervallen = [], metOnderwijstijd = rooster.some((a) => a && a.onderwijstijd != null);
+    for (const a of rooster) {
+      if (a._metRegistratie || !(a.status === 5 || a.isVervallen === true)) continue;
+      const b = new Date(a.start || a.begin), e = new Date(a.einde || a.eind);
+      if (isNaN(b) || isNaN(e) || (tot && e > tot) || (van && b < van)) continue;
+      if (metOnderwijstijd && a.onderwijstijd == null && !lijst(a.vakken ?? a.vak).length) continue;   // een vervallen gesprek of activiteit is geen les
+      vervallen.push({ id: a.id, begin: b, einde: e, m: velden(a) });
+    }
+    return vervallen;
+  }
+  const zonderRooster = (l) => ({ vakcode: l.vak, vaknaam: l.vak, docent: "", docentnaam: l.docent || "", lokaal: "", lesuur: "", type: "les", zonderCode: true });
+
   /* bouw(leerlingen, { van, tot, patronen, periodes })
    * leerlingen: [{ naam, stam, klas, S, rooster }] in de volgorde van de export; S = vzStats(...) of null.
+   * In plaats van rooster mag ook vervallen: de lessen in S zijn dan al verrijkt (zie verrijk).
    * Geeft { rijen, lesmomenten, weken, info }. */
   function bouw(leerlingen, { van, tot, patronen = [], periodes = [] } = {}) {
     const pat = patronen.map((p) => String(p).trim().toLowerCase()).filter(Boolean);
@@ -118,8 +143,7 @@ var DtLesmomenten = (() => {
     const rijen = [];
     leerlingen.forEach((ll, i) => {
       if (!ll.S) return;
-      const rooster = ll.rooster || [], opId = new Map(), opStart = new Map();
-      for (const a of rooster) { const b = new Date(a.start || a.begin); if (a.id != null) opId.set(String(a.id), a); if (!isNaN(b)) opStart.set(b.getTime(), a); }
+      const vervallen = ll.rooster ? verrijk(ll.S.lessen, ll.rooster, van, tot) : ll.vervallen || [];
       const rij = (id, begin, einde, v, extra) => {
         const wk = week(begin);
         rijen.push({ ll: i, id: id ?? "", sleutel: id != null ? `#${id}` : `${begin.getTime()}|${v.vakcode}`, begin, einde, jaar: wk.y, week: wk.w, dag: DAG[begin.getDay()],
@@ -127,20 +151,10 @@ var DtLesmomenten = (() => {
       };
       /* De lessen die vzStats telde: precies deze rijen vormen de cijfers op "Per leerling". */
       for (const l of ll.S.lessen || []) {
-        const a = (l.id != null && opId.get(String(l.id))) || opStart.get(l.begin.getTime());
-        const v = a ? velden(a) : { vakcode: l.vak, vaknaam: l.vak, docent: "", docentnaam: l.docent || "", lokaal: "", lesuur: "", type: "les", zonderCode: true };
         const reg = l.cat === "OK" ? (!l.regs ? "Geen registratie" : /^onbekend(, onbekend)*$/.test(l.regs) ? "Onbekend" : "Aanwezig") : (LABEL[l.cat] || "Onbekend");
-        rij(l.id, l.begin, l.einde, v, { registratie: reg, los: !a });
+        rij(l.id, l.begin, l.einde, l.m || zonderRooster(l), { registratie: reg, los: l.m ? !!l.los : true });
       }
-      /* Vervallen lessen staan niet in S.lessen (ze tellen nergens mee); ze komen uit hetzelfde rooster. */
-      const metOnderwijstijd = rooster.some((a) => a && a.onderwijstijd != null);
-      for (const a of rooster) {
-        if (a._metRegistratie || !(a.status === 5 || a.isVervallen === true)) continue;
-        const b = new Date(a.start || a.begin), e = new Date(a.einde || a.eind);
-        if (isNaN(b) || isNaN(e) || (tot && e > tot) || (van && b < van)) continue;
-        if (metOnderwijstijd && a.onderwijstijd == null && !lijst(a.vakken ?? a.vak).length) continue;   // een vervallen gesprek of activiteit is geen les
-        rij(a.id, b, e, velden(a), { registratie: "", vervallen: true });
-      }
+      for (const x of vervallen) rij(x.id, x.begin, x.einde, x.m, { registratie: "", vervallen: true });
     });
 
     /* Levert Magister aanwezigheid niet als registratie, dan is vrijwel elke aanwezige les "geen registratie".
@@ -363,5 +377,5 @@ var DtLesmomenten = (() => {
     return uit;
   }
 
-  return { velden, periodeVan, bouw, wekenVan, isKlein, MIN_GROEP, controle, controleStudent, bladLesmoment, bladWeek, bladLeerling, bladStudent, toelichting, toelichtingPseudo, KOP_LESMOMENT, KOP_WEEK, KOP_LEERLING, KOP_STUDENT, REGISTRATIES, AVG };
+  return { velden, verrijk, periodeVan, bouw, wekenVan, isKlein, MIN_GROEP, controle, controleStudent, bladLesmoment, bladWeek, bladLeerling, bladStudent, toelichting, toelichtingPseudo, KOP_LESMOMENT, KOP_WEEK, KOP_LEERLING, KOP_STUDENT, REGISTRATIES, AVG };
 })();

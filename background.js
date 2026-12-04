@@ -1,4 +1,4 @@
-importScripts("content/defaults.js", "dashboard/data.js");   // data.js: DashOpslag, de opslag van het aanwezigheidsdashboard
+importScripts("content/defaults.js", "dashboard/data.js", "content/bron-opslag.js");   // data.js: DashOpslag, de opslag van het aanwezigheidsdashboard
 
 /* ---------- Updates via GitHub Releases ----------
  * Een uitgepakte extensie kan zichzelf niet vervangen. Wat wél kan: periodiek de nieuwste
@@ -131,7 +131,10 @@ async function checkForUpdate(force = false) {
 /* Het aanwezigheidsdashboard mag gegevens op deze computer bewaren (IndexedDB van de extensie), met een
  * bewaartermijn. Het dashboard zelf staat binnen Magister en bewaart via het bericht "dashOpslag" hieronder. Wat over
  * de termijn is, gaat hier weg, ook als het dashboard dicht is: bij het starten van de browser en bij elke wekker. */
-function dashboardOpruimen() { DashOpslag.onderhoud().catch((e) => console.warn("[Docent Tools] dashboardgegevens opruimen", e)); }
+function dashboardOpruimen() {
+  DashOpslag.onderhoud().catch((e) => console.warn("[Docent Tools] dashboardgegevens opruimen", e));
+  BronOpslag.ruimOp().catch((e) => console.warn("[Docent Tools] bewaarde lessen opruimen", e));
+}
 chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === ALARM) { checkForUpdate(); dashboardOpruimen(); } });
 chrome.runtime.onStartup.addListener(() => { scheduleUpdateCheck(); checkForUpdate(); dashboardOpruimen(); });
 
@@ -199,6 +202,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       DashOpslag.voerUit(msg.op, Array.isArray(msg.args) ? msg.args : [])
         .then((r) => sendResponse({ ok: true, r }), (e) => sendResponse({ ok: false, fout: String(e?.message || e) }));
       return true;
+    case "bron": {   // de gedeelde opslag van Analytics (DtBron in content/modules/bron.js); alleen de eigen school
+      let host = ""; try { host = new URL(sender.url || sender.tab?.url || "").host; } catch {}
+      if (!/(^|\.)magister\.net$/.test(host)) { sendResponse({ ok: false, fout: "onbekende school" }); return false; }
+      BronOpslag.voerUit(msg.op, Array.isArray(msg.args) ? msg.args : [], host)
+        .then((r) => sendResponse({ ok: true, r }), (e) => sendResponse({ ok: false, fout: String(e?.message || e) }));
+      return true;
+    }
     case "lib": {   // een grote bibliotheek, pas geladen als een functie hem nodig heeft (DT.lib in core.js)
       const bestand = { xlsx: "lib/xlsx.full.min.js", d3: "lib/d3.min.js" }[msg.naam];
       if (!bestand || sender.tab?.id == null) { sendResponse({ ok: false, fout: "onbekende bibliotheek" }); return false; }
