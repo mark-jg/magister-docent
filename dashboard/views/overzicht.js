@@ -9,7 +9,7 @@
 
   function lijnen(sec, weken, D) {
     const { chart, legenda } = U.grafiek(sec, { titel: "Aanwezigheid per week", label: `Lijngrafiek van de aanwezigheid per week, ${weken.length} weken, van ${C.pct(weken[0].pct)} in ${weken[0].week} tot ${C.pct(weken[weken.length - 1].pct)} in ${weken[weken.length - 1].week}.`,
-      uitleg: "Klik op een week om op de periode van die week te filteren. Open rondjes zijn de introductieweek of een projectweek." });
+      uitleg: "Klik op een week om de lesperiode van die week te kiezen. Open rondjes zijn de introductieweek of een projectweek." });
     legenda.append(U.staal("var(--c0)", "Aanwezig"), U.staal("", "80%", "streep"));
     chart.style.position = "relative";
     const H = 260, { svg, x, W, m } = U.kader(chart, weken, H), y = d3.scaleLinear([0, 1], [H - m.b, m.t]), T = U.tip(chart);
@@ -20,7 +20,7 @@
     svg.selectAll("circle.p").data(ok).join("circle").attr("class", "p").attr("cx", (w) => x(w.maandag)).attr("cy", (w) => y(w.pct)).attr("r", 4)
       .style("fill", (w) => (w.soort === "lesweek" ? "var(--c0)" : "var(--kaart)")).style("stroke", "var(--c0)").attr("stroke-width", 1.5).style("cursor", "pointer")
       .on("mousemove", (e, w) => T.toon(e, [[`${w.week} (${C.dagDatum(w.maandag)})`, ""], ["Aanwezig", C.pct(w.pct)], ["Ziek", C.pct(w.ziek_pct)], ["Ongeoorloofd", C.pct(w.ongeo_pct)], ["Lesmomenten", w.lesmomenten], ["Soort", w.soort]]))
-      .on("mouseleave", () => T.weg()).on("click", (e, w) => { if (w.periode) D.zet({ periode: w.periode }); });
+      .on("mouseleave", () => T.weg()).on("click", (e, w) => { if (w.periode) DtAnalytics.kiesLesperiode(DT, w.periode); });
   }
 
   function redenen(sec, weken) {
@@ -54,6 +54,20 @@
       reeksen: SOORTEN.map(([veld, p, naam, kleur]) => ({ id: veld, naam, kleur, waarde: (w) => (telt(w) ? w[p] : null), tekst: (w) => `${pct1(w[p])} (${w[veld]} van ${w.telt_mee})` })) });
   }
 
+  /* Twee periodes naast elkaar: de gekozen periode, de periode waarmee vergeleken wordt en het verschil. */
+  function vergelijk(sec, weken, D) {
+    const v = D.calc.verg(); if (!v) return;
+    const tot = (ws) => { const t = C.som(ws, (w) => w.telt_mee), d = (f) => (t ? C.som(ws, (w) => w[f] || 0) / t : null); return { t, aanwezig: d("aanwezig"), ongeoorloofd: d("ongeoorloofd"), ziek: d("ziek"), te_laat: d("te_laat"), lesmomenten: C.som(ws, (w) => w.lesmomenten) }; };
+    const a = tot(weken), b = tot(v.weken);
+    const lijf = U.blok(sec, { titel: `Vergelijking: ${D.perNaam} en ${v.naam.charAt(0).toLowerCase() + v.naam.slice(1)}`, uitleg: b.t ? "" : "In de periode waarmee je vergelijkt zijn geen lessen opgehaald." });
+    if (!b.t) return;
+    U.lijst(lijf, [[""], [D.perNaam, 1], [v.naam, 1], ["Verschil", 1]], [["Aanwezig", "aanwezig", 1], ["Ongeoorloofd afwezig", "ongeoorloofd", -1], ["Ziek", "ziek", -1], ["Te laat", "te_laat", -1]], (tr, [naam, f, goed]) => {
+      const d = a[f] == null || b[f] == null ? null : a[f] - b[f];
+      tr.insertCell().textContent = naam; U.num(tr, C.pct(a[f])); U.num(tr, C.pct(b[f]));
+      U.num(tr, d != null && Math.abs(d) < 0.005 ? "0 pt" : C.pt(d), d == null || Math.abs(d) < 0.005 ? "" : d * goed > 0 ? "up" : "down");
+    }).createTFoot().appendChild(h("tr", {}, [h("td", { class: "muted", text: "Lesmomenten" }), h("td", { class: "num muted", text: String(a.lesmomenten) }), h("td", { class: "num muted", text: String(b.lesmomenten) }), h("td")]));
+  }
+
   Dash.view({ id: "overzicht", titel: "Overzicht", teken(sec, D) {
     const weken = D.calc.weken(), k = D.calc.kpi();
     if (!k) return U.leegte(sec, "Geen klaslessen in deze selectie. Kies een ruimere selectie of voeg een klas toe.");
@@ -65,6 +79,7 @@
       kaart("Ongeoorloofd afwezig", C.pct(k.eind_ongeo), `laatste weken; eerst ${C.pct(k.begin_ongeo)}`),
       kaart("Ziek", C.pct(k.eind_ziek), `laatste weken; eerst ${C.pct(k.begin_ziek)}`),
     ]));
+    vergelijk(sec, weken, D);
     lijnen(sec, weken, D);
     redenen(sec, weken);
     verloop(sec, weken);

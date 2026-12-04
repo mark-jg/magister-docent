@@ -247,3 +247,13 @@ test("keuze vooraf: een hele opleiding of losse klassen", () => {
   assert.deepStrictEqual(kaal(R.keuze(g, new Set(["SDV1A"]))), { groepen: [], klassen: ["SDV1A"] });
   assert.deepStrictEqual(kaal(R.keuze(g, new Set(["MIP1A", "MIP2A", "MIP10A", "SDV1A", "SDV1B"]))), { groepen: null, klassen: [] }, "alles aan: geen beperking");
 });
+
+test("indeel en boom: een klas zonder de opleidingscode in haar naam valt buiten de opleiding en telt daar niet mee", () => {
+  const buiten = R.indeel({ studie: "MR-25882-26" }, "EXTRANEUS CW", 2026);
+  assert.strictEqual(buiten.studie, ""); assert.strictEqual(buiten.buiten, "MR");
+  assert.strictEqual(R.indeel({ studie: "MR-25882-26" }, "mr1a", 2026).studie, "MR", "hoofdletters maken niet uit");
+  assert.strictEqual(R.indeel({ studie: "MM-25881-26" }, "MEP1A", 2026).studie, "MM", "een klasnaam met een leerjaar en een eigen afkorting hoort erbij");
+  assert.strictEqual(R.indeel({ studie: "Mediavormgever" }, "MV1A", 2026).studie, "Mediavormgever", "zonder code blijft de tekst de opleiding");
+  const boom = R.boom([{ naam: "MR1A", aantal: 29, ...R.indeel({ studie: "MR-25882-26" }, "MR1A", 2026) }, { naam: "EXTRANEUS CW", aantal: 2, ...buiten }]);
+  assert.deepStrictEqual(kaal(boom.map((o) => [o.naam, o.aantal, o.overig])), [["MR", 29, false], [R.ONBEKEND, 2, true]]);
+});

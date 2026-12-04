@@ -53,15 +53,15 @@
 
     const knopW = U.knop("Per week", () => { modus = "week"; D.tekenTab("weekrooster"); }, { klein: true, hoofd: modus === "week", "aria-pressed": String(modus === "week") });
     const knopV = U.knop("Vast rooster (gemiddeld)", () => { modus = "vast"; D.tekenTab("weekrooster"); }, { klein: true, hoofd: modus === "vast", "aria-pressed": String(modus === "vast") });
-    const controls = h("div", { class: "controls geen-print" }, [knopW, knopV]);
-    sec.appendChild(h("p", { class: "muted", text: `Rooster van ${klas}${meer ? " (kies een klas in het filter voor een andere klas)" : ""}. Klik op een les om op dat vak te filteren. Vervallen lessen zijn grijs en tellen niet mee.` }));
-    sec.appendChild(controls);
+    const controls = h("span", { class: "keuze-groep" }, [knopW, knopV]);
+    D.keuzes(sec, [controls]);
+    const lijf = U.blok(sec, { titel: `Rooster van ${klas}`, uitleg: `${meer ? "Kies bij Niveau één klas voor een andere klas. " : ""}Klik op een les om op dat vak te filteren; vervallen lessen zijn grijs.` });
     const wrap = h("div", { class: "grid-wrap" });
 
     if (modus === "vast") {
       const sl = D.calc.slots();
-      sec.appendChild(h("p", { class: "muted", text: sl.length ? `Vaste lesmomenten van ${klas} in ${/^P\d$/.test(sl[0].periode) ? "periode " + sl[0].periode.slice(1) : sl[0].periode || "de laatste periode"}: per dag en begintijd het vak dat er het vaakst stond, met de gemiddelde aanwezigheid.` : "" }));
-      sec.appendChild(wrap);
+      lijf.appendChild(h("p", { class: "muted", text: sl.length ? `Vaste lesmomenten van ${klas} in ${/^P\d$/.test(sl[0].periode) ? "periode " + sl[0].periode.slice(1) : sl[0].periode || "de laatste periode"}: per dag en begintijd het vak dat er het vaakst stond, met de gemiddelde aanwezigheid.` : "" }));
+      lijf.appendChild(wrap);
       if (!sl.length) return U.leegte(wrap, "Geen vaste lesmomenten gevonden (een vak moet minstens twee keer op hetzelfde moment staan).");
       return rooster(wrap, sl.map((s) => ({ dag: s.dag, begin: s.begin, eind: s.eind, vak: s.vak, docent: s.docent, pct: s.pct, klein: C.klein(s), dim: dim(s.vak, s.docent), kies: kiesVak(s.vak),
         tip: [[`${s.vak} · ${s.docent}`, ""], ["Aanwezig", C.pct(s.pct)], ["Ziek", C.pct(s.ziek_pct)], ["Ongeoorloofd", C.pct(s.ongeo_pct)], ["Lesmomenten", s.lesmomenten], ...(s.anders ? [["Ook op dit moment", s.anders]] : [])] })),
@@ -79,8 +79,8 @@
     nav.addEventListener("keydown", (e) => { if (e.target.tagName === "SELECT") return; if (e.key === "ArrowLeft") { e.preventDefault(); ga(i - 1); } else if (e.key === "ArrowRight") { e.preventDefault(); ga(i + 1); } });
     controls.appendChild(nav);
     const wl = lessen.filter((l) => l.maandag === week), door = wl.filter((l) => !l.vervallen), t = C.som(door, (l) => l.telt_mee);
-    sec.appendChild(h("p", { class: "print-week", text: `${wl[0].week.replace("wk", "Week")} (vanaf ${C.dagDatum(week)}): ${door.length} lessen${t && Math.max(0, ...door.map((l) => l.groep || 0)) >= C.GROEP_MIN ? `, ${C.pct(C.som(door, (l) => l.aanwezig) / t)} aanwezig` : ""}${wl.length - door.length ? `, ${wl.length - door.length} vervallen` : ""}.` }));
-    sec.appendChild(wrap);
+    lijf.appendChild(h("p", { class: "print-week", text: `${wl[0].week.replace("wk", "Week")} (vanaf ${C.dagDatum(week)}): ${door.length} lessen${t && Math.max(0, ...door.map((l) => l.groep || 0)) >= C.GROEP_MIN ? `, ${C.pct(C.som(door, (l) => l.aanwezig) / t)} aanwezig` : ""}${wl.length - door.length ? `, ${wl.length - door.length} vervallen` : ""}.` }));
+    lijf.appendChild(wrap);
     rooster(wrap, wl.map((l) => ({ dag: l.dag, begin: l.begin, eind: l.eind, vak: l.vak, docent: l.docent, pct: l.pct, vervallen: l.vervallen, klein: !l.vervallen && C.klein(l), dim: dim(l.vak, l.docent), kies: kiesVak(l.vak),
       tip: l.vervallen ? [[`${l.vak} · ${l.docent}`, ""], ["Vervallen", "telt niet mee"]] : [[`${l.vak} · ${l.docent}`, ""], ["Aanwezig", `${C.pct(l.pct)} (${l.aanwezig} van ${l.telt_mee})`], ["Ziek", l.ziek], ["Ongeoorloofd", l.ongeoorloofd]] })),
     (d, kop) => (kop ? [C.DAGNAAM[d], h("span", { class: "dt", text: C.dagDatum(C.plusDagen(week, DAGEN.indexOf(d))) })] : `${C.DAGNAAM[d]} ${C.dagDatum(C.plusDagen(week, DAGEN.indexOf(d)))}`));

@@ -400,7 +400,7 @@ Object.assign(DT.module("opleidingen"), {
       const w = await (await this._map.getFileHandle(this.bestand(), { create: true })).createWritable();
       await w.write(JSON.stringify(b)); await w.close();
       this._mapOp = b.op; this._mapFout = null;
-    } catch (e) { this._mapFout = String(e?.message || e); console.warn("[DT] opleidingen: back-up schrijven mislukt", e); }
+    } catch (e) { this._mapFout = String(e?.message || e); if (!this.verlopen(e)) console.warn("[DT] opleidingen: back-up schrijven mislukt", e); }
   },
   async mapToegang(DT) {
     const h = this._mapWacht; if (!h) return;

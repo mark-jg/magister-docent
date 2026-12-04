@@ -10,7 +10,7 @@ var OplReken = {
   CATS: [["OK", "Aanwezig", "#2fa36b"], ["TL", "Te laat", "#f5a524"], ["ZK", "Ziek", "#7b8ea6"], ["AB_OK", "Absent geoorloofd", "#8fb8e8"],
     ["AB_NO", "Absent ongeoorloofd", "#e5484d"], ["UI", "Uitgestuurd", "#7b33ff"], ["VR", "Vrijstelling", "#32ade6"]],
   BANDEN: ["onder 70%", "70–79%", "80–89%", "90% of meer"],
-  ONBEKEND: "Opleiding onbekend",
+  ONBEKEND: "Overige klassen",
 
   ymd(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; },
   datum(s) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || "")); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; },
@@ -61,6 +61,10 @@ var OplReken = {
   indeel(ruw, klas, sjJaar) {
     const c = this.code(ruw?.studie), uitCohort = c.cohort ? sjJaar - c.cohort + 1 : null;
     const leerjaar = ruw?.lj ?? (uitCohort >= 1 && uitCohort <= 9 ? uitCohort : null) ?? (c.cohort ? null : this.leerjaarUitKlas(klas));
+    /* Een klas waarvan de naam niet met de opleidingscode begint en ook geen leerjaar draagt (EXTRANEUS CW bij MR) is
+     * geen klas van die opleiding: ze valt erbuiten en telt daar niet mee. Een gewone klasnaam met een eigen
+     * afkorting (MEP1A bij MM) hoort er wel bij. */
+    if (c.crebo && !String(klas || "").toUpperCase().startsWith(c.opleiding) && !/\d/.test(String(klas || ""))) return { studie: "", crebo: "", cohort: null, leerjaar: ruw?.lj ?? null, mentor: ruw?.mentor || "", buiten: c.opleiding };
     return { studie: c.opleiding, crebo: c.crebo, cohort: c.cohort, leerjaar, mentor: ruw?.mentor || "" };
   },
   /* Het gezamenlijke begin (alleen letters) van een rij klasnamen: MIP1A en MIP2B → MIP. */
@@ -127,7 +131,7 @@ var OplReken = {
       const alle = kinderen.flatMap((x) => x.klassen), voor = this.voorvoegsel(alle);
       const naam = voor.length > studie.length && voor.toUpperCase().startsWith(studie.toUpperCase()) ? voor : studie;
       const crebo = [...new Set([...jaren.values()].flat().map((k) => k.crebo).filter(Boolean))].sort();
-      return { id: `o:${studie}`, soort: "opleiding", studie, crebo: crebo.join(", "), naam, aantal: som(kinderen), klassen: kinderen.flatMap((x) => x.klassen), kinderen };
+      return { id: `o:${studie}`, soort: "opleiding", overig: studie === this.ONBEKEND, studie, crebo: crebo.join(", "), naam, aantal: som(kinderen), klassen: kinderen.flatMap((x) => x.klassen), kinderen };
     });
   },
   /* De klassen (ook van vroeger) die bij een knoop horen, uit een kaart { klas: { studie, leerjaar } }. */

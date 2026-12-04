@@ -114,7 +114,7 @@ DT.register({
     if (this._pagina) return;
     this.css();
     /* Het niveau van Analytics is hier de knoop waarop is ingezoomd, en andersom. */
-    if (!vanRoute && !this._zoom) this._zoom = DtAnalytics.niveau() || null;
+    if (!vanRoute && !this._zoom) this._zoom = DtAnalytics.knoopId() || null;
     DtAnalytics.volg("opleidingen", (id) => { if (!this._pagina) return; this._zoom = id || null; this.route(); if (this._d) { this.teken(DT); this._pagina.scrollTop = 0; } });
     const view = document.querySelector('ui-view[name="main"]') || document.querySelector(".container > ui-view") || document.querySelector("ui-view");
     const kop = DT.el("dna-page-header", { heading: DtAnalytics.NAAM });
@@ -176,7 +176,13 @@ DT.register({
   async parallel(items, fn, n = 2) { const werk = items.slice(); await Promise.all(Array.from({ length: n }, async () => { while (werk.length) await fn(werk.shift()); })); },
   sleutel(naam) { return `dt-opl:${location.host}:${naam}`; },
   async opslag(naam) { try { const k = this.sleutel(naam); return (await chrome.storage.local.get(k))[k] || {}; } catch { return {}; } },
-  async bewaar(naam, waarde) { try { await chrome.storage.local.set({ [this.sleutel(naam)]: waarde }); } catch (e) { console.warn("[DT] opleidingen: bewaren mislukt", e); } },
+  async bewaar(naam, waarde) { try { await chrome.storage.local.set({ [this.sleutel(naam)]: waarde }); } catch (e) {
+    /* De extensie is intussen herladen of bijgewerkt: dit tabblad draait nog de oude versie en kan niets meer bewaren.
+     * Dat is geen fout van de pagina; na herladen van het tabblad werkt het weer. */
+    if (this.verlopen(e)) return;
+    console.warn("[DT] opleidingen: bewaren mislukt", e);
+  } },
+  verlopen(e) { let leeft = false; try { leeft = !!chrome.runtime?.id; } catch {} return !leeft || /context invalidated/i.test(String(e?.message || e)); },
   status(tekst, fout = false, deel = null, stop = false) {
     if (!this._statusEl) return;
     this._statusEl.classList.toggle("is-fout", !!fout);
@@ -273,11 +279,11 @@ DT.register({
       for (const k of namen) kaart[k] = R.indeel(bekend[k], k, sjJaar);
       const klassen = namen.map((k) => ({ naam: k, aantal: nuTel[k] || 0, ...kaart[k] }));
       const boom = R.boom(klassen);
-      this._d = { vandaag, sj, nu: nuTel, klassen, boom, knopen: R.plat(boom), kaart, cohorten: R.cohorten(namen.map((k) => bekend[k]?.codes)), tellingen: [{ datum: vandaag, vandaag: true, klassen: nuTel }], aanw: {}, verloopKlaar: false };
+      this._d = { vandaag, sj, nu: nuTel, klassen, boom, knopen: R.plat(boom), kaart, cohorten: R.cohorten(namen.filter((k) => !kaart[k].buiten).map((k) => bekend[k]?.codes)), tellingen: [{ datum: vandaag, vandaag: true, klassen: nuTel }], aanw: {}, verloopKlaar: false };
       await this.gegevensLaden();
       this.status(""); this.teken(DT);
       await this.verloop(DT, run, tel, ind, vers);
-    } catch (e) { console.warn("[DT] opleidingen", e); if (leeft()) this.status(`Er ging iets mis: ${e?.message || e}`, true); }
+    } catch (e) { if (!this.verlopen(e)) console.warn("[DT] opleidingen", e); if (leeft()) this.status(`Er ging iets mis: ${e?.message || e}`, true); }
   },
 
   /* De peildatums van het verloop, van nu terug in de tijd: { gevonden: { datum: { …, klassen } }, zonder }.
@@ -360,6 +366,7 @@ DT.register({
       case "filter": { const o = d?.boom[+el.dataset.s]; if (o) { this._uit.has(o.studie) ? this._uit.delete(o.studie) : this._uit.add(o.studie); this.teken(DT); } break; }
       case "filter-alles": this._uit.clear(); this.teken(DT); break;
       case "ga": case "zoom": if (knoop) { if (!this._zoom) this._terug = this._pagina.scrollTop; this._zoom = knoop.id; DtAnalytics.zetNiveau(DT, knoop.id, "opleidingen"); this.route(); this.teken(DT); this._pagina.scrollTop = 0; } break;
+      case "naar": if (typeof Dash !== "undefined") Dash.toon(el.dataset.t); break;
       case "terug": this._zoom = null; DtAnalytics.zetNiveau(DT, "", "opleidingen"); this.route(); this.teken(DT); this._pagina.scrollTop = this._terug || 0; break;
       case "keuze-ok": this.keuzeBewaar(DT); break;
       case "keuze-alles": case "keuze-niets": for (const x of this._pagina.querySelectorAll("input[data-klas]")) x.checked = el.dataset.act === "keuze-alles"; this.keuzeTotaal(); break;
@@ -497,7 +504,7 @@ DT.register({
     const kpi = (label, waarde, sub = "") => `<dna-card class="dt-opl-kaart dt-opl-kpi"><small>${label}</small><b>${waarde}</b><span>${sub}</span></dna-card>`;
     const kpis = `<div class="dt-opl-kpis">
       ${kpi("Studenten", this.getal(totaal), dTot == null || stand === "leeg" ? "ingeschreven op dit moment" : `${delta(dTot)} sinds ${E(this.kort(sinds))}`)}
-      ${kpi("Opleidingen", this.getal(d.boom.length), `${this.getal(d.boom.reduce((n, o) => n + o.kinderen.length, 0))} leerjaren`)}
+      ${kpi("Opleidingen", this.getal(d.boom.filter((o) => !o.overig).length), `${this.getal(d.boom.reduce((n, o) => n + o.kinderen.length, 0))} leerjaren`)}
       ${kpi("Klassen", this.getal(d.klassen.length), `gemiddeld ${this.getal(Math.round(10 * totaal / Math.max(1, d.klassen.length)) / 10)} studenten per klas`)}
       ${kpi("Aanwezigheid", cAlle ? this.pct(cAlle.pct) : "—", cAlle ? `${E(per.naam.toLowerCase())} · ${geladen} van ${d.klassen.length} klassen` : "nog niet opgehaald")}
       ${kpi("Onder de norm", alle ? this.getal(alle.onder) : "—", alle ? `van ${this.getal(alle.studenten)} studenten onder ${DtAanwezig.NORM}% aanwezig` : `studenten onder ${DtAanwezig.NORM}% aanwezig`)}
@@ -565,9 +572,12 @@ DT.register({
     const mut = k.klassen.flatMap((x) => d.mut[x] || []), n = (srt) => mut.filter((m) => m.soort === srt).length;
     const boven = d.knopen.filter((x) => x !== k && x.klassen.length > k.klassen.length && k.klassen.every((y) => x.klassen.includes(y))).sort((a, b) => b.klassen.length - a.klassen.length);
     const SOORT = { opleiding: "Opleiding", leerjaar: "Leerjaar", klas: "Klas" };
+    /* Op de pagina Analytics: door naar de andere tabbladen, die het gekozen niveau al volgen. */
+    const VERDER = [["overzicht", "Overzicht"], ["klassen", "Aanwezigheid per klas"], ["studenten", "Studenten"], ["vakken", "Vakken en docenten"], ["weekrooster", "Lessen"], ["signaleringen", "Signaleringen"]];
     return `<div class="dt-opl-zoomkop"><button type="button" class="dt-opl-knop" data-act="terug">‹ Terug</button>
         <div><h2>${E(k.naam)}</h2><p class="dt-opl-zacht">${SOORT[k.soort] || ""}${boven.map((x) => ` · <button type="button" class="dt-opl-ga" data-act="zoom" data-i="${d.knopen.indexOf(x)}">${E(x.naam)}</button>`).join("")}${k.crebo ? ` · crebo ${E(k.crebo)}` : ""}${k.cohort ? ` · cohort ${E(k.cohort)}` : ""}${k.mentor ? ` · mentor ${E(k.mentor)}` : ""}</p></div>
         <label class="dt-opl-zacht">Aanwezigheid over <select class="dt-opl-veld" data-act="periode">${this.periodes().map((p) => `<option value="${E(p.key)}"${p.key === per.key ? " selected" : ""}>${E(p.naam)}</option>`).join("")}</select></label></div>
+      ${this._ingebed ? `<div class="dt-opl-rij dt-opl-verder"><span class="dt-opl-zacht">Verder met ${E(k.naam)}:</span>${VERDER.map(([t, naam]) => `<button type="button" class="dt-opl-knop is-stil" data-act="naar" data-t="${t}">${naam} ›</button>`).join("")}</div>` : ""}
       <div class="dt-opl-kpis">
         ${kpi("Studenten", this.getal(k.aantal), dk == null || stand === "leeg" ? `${k.klassen.length} klas${k.klassen.length === 1 ? "" : "sen"}` : `${delta(dk)} sinds ${E(this.kort(sinds))}`)}
         ${kpi("Aanwezigheid", c && c.telt ? this.pct(c.pct) : "—", c && c.telt ? E(per.naam.toLowerCase()) : "nog niet opgehaald")}
@@ -858,6 +868,7 @@ DT.register({
       .dt-opl-cel i b { display: block; height: 100%; border-radius: 4px; background: var(--opl-s1); } .dt-opl-cel em { font-style: normal; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
       .dt-opl-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
       .dt-opl-chip { appearance: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid var(--opl-lijn); border-radius: 999px; background: var(--opl-kaart); color: var(--opl-fg); font-size: 13px; cursor: pointer; }
+      .dt-opl-verder { gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
       .dt-opl-chip i { width: 10px; height: 10px; border-radius: 2px; } .dt-opl-chip:hover { background: var(--opl-hover); } .dt-opl-chip:focus-visible, .dt-opl-ga:focus-visible { outline: 2px solid var(--opl-acc); outline-offset: 1px; }
       .dt-opl-chip[aria-pressed="false"] { color: var(--opl-zacht); text-decoration: line-through; border-style: dashed; } .dt-opl-chip[aria-pressed="false"] i { opacity: .25; }
       .dt-opl-ga { appearance: none; border: 0; background: none; padding: 0; color: var(--opl-acc); font: inherit; font-weight: 600; cursor: pointer; text-align: left; } .dt-opl-ga:hover { text-decoration: underline; } .dt-opl-ga small { font-weight: 400; }

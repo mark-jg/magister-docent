@@ -10,7 +10,7 @@
     Dash.view({ id, titel, elders: true, eigenFilter: true, zonderKlassen: true, teken(sec) {
       const O = DT.module("opleidingen");
       if (!O || !DT.actief("opleidingen")) { sec.append(h("p", { class: "melding", text: "Deze weergave hoort bij Opleidingen. Zet Opleidingen aan bij Modules in de zijkolom (Alt+D)." })); return; }
-      sec.append(h("style", { text: O.cssTekst() }), O.inbed(DT, { tab, zoom: volgt ? DtAnalytics.niveau() : null }));
+      sec.append(h("style", { text: O.cssTekst() }), O.inbed(DT, { tab, zoom: volgt ? DtAnalytics.knoopId() : null }));
     } });
   }
 })();

@@ -7,7 +7,6 @@
     const vk = D.calc.vakklas();
     if (!vk.length) return U.leegte(sec, "Geen gewone vakken in deze selectie.");
     const klassen = C.uniek(vk.map((r) => r.klas)).sort((a, b) => a.localeCompare(b, "nl", { numeric: true })), vakken = C.uniek(vk.map((r) => r.vak)).sort((a, b) => a.localeCompare(b, "nl"));
-    sec.appendChild(h("p", { class: "muted", text: "Aanwezig % per vak en klas over de gekozen periode. Klik op een cel om op dat vak en die klas te filteren. De filters Klas en Vak beperken deze tabel niet; de gekozen cel is omlijnd." }));
     const wrap = h("div", { class: "heat-wrap" }), T = U.tip(wrap), t = h("table", { class: "heat" });
     const hr = t.createTHead().insertRow(); hr.appendChild(h("th", { class: "rh", scope: "col", text: "Vak" }));
     klassen.forEach((k) => hr.appendChild(h("th", { scope: "col", text: k })));
@@ -24,6 +23,7 @@
         U.metTip(td, T, () => [[`${vak} · ${klas}`, ""], ["Aanwezig", C.pct(r.pct)], ["Ongeoorloofd", C.pct(r.ongeo_pct)], ["Docent", r.docent], ["Lesmomenten", r.lesmomenten]]);
       });
     });
-    wrap.appendChild(t); sec.appendChild(wrap);
+    wrap.appendChild(t);
+    U.blok(sec, { titel: "Aanwezigheid per vak en klas", uitleg: "Klik op een cel om op dat vak en die klas te filteren. Het filter Vak beperkt deze tabel niet." }).appendChild(wrap);
   } });
 })();

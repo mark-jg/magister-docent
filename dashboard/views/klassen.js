@@ -6,12 +6,12 @@
   Dash.view({ id: "klassen", titel: "Klassen", teken(sec, D) {
     const kw = D.calc.klasweek(), tot = D.calc.klastotaal();
     if (!kw.length) return U.leegte(sec, "Geen klaslessen in deze selectie.");
-    const weken = U.wekenVan(kw);
-    sec.appendChild(h("p", { class: "muted", text: "Aanwezig % per klas en week. Klik op een klas om erop te filteren. Trend = laatste drie weken min de eerste drie lesweken." }));
-    const wrap = h("div", { class: "heat-wrap" }); sec.appendChild(wrap);
-    U.heat(wrap, tot.map((t) => ({ naam: t.klas, sub: t.studenten ? `${t.studenten} studenten` : "", pct: t.pct, trend: t.trend, klein: C.klein(t), extra: [C.pct(t.ongeo_pct)],
+    const weken = U.wekenVan(kw), vg = D.calc.verg();
+    const wrap = h("div", { class: "heat-wrap" });
+    U.blok(sec, { titel: "Aanwezigheid per klas en week", uitleg: "Klik op een klas om erop te filteren. Trend: laatste drie weken min de eerste drie lesweken." }).appendChild(wrap);
+    U.heat(wrap, tot.map((t) => ({ naam: t.klas, sub: t.studenten ? `${t.studenten} studenten` : "", pct: t.pct, trend: t.trend, klein: C.klein(t), extra: [C.pct(t.ongeo_pct), ...(vg ? [C.pct(vg.klassen.get(t.klas)?.pct), C.pt(vg.klassen.get(t.klas)?.pct == null || t.pct == null ? null : t.pct - vg.klassen.get(t.klas).pct)] : [])],
       perWeek: new Map(kw.filter((r) => r.klas === t.klas).map((r) => [r.maandag, r])), kies: () => D.zet({ klas: D.p.klas === t.klas ? "" : t.klas }) })),
-    weken, { label: "Klas", extra: ["Ongeoorloofd"], klikTip: "Filter op deze klas" });
+    weken, { label: "Klas", extra: ["Ongeoorloofd", ...(vg ? [vg.naam, "Verschil"] : [])], klikTip: "Filter op deze klas" });
 
     const toon = tot.filter((t) => !C.klein(t));
     if (!toon.length || weken.length < 2) return;

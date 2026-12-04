@@ -101,7 +101,6 @@
     const alle = D.calc.studenten(), per = D.calc.perStudent();
     if (!alle.length) return U.leegte(sec, "Geen studenten met lessen in deze selectie.");
     const SOORT = D.views.find((v) => v.id === "signaleringen").SOORT, alleWeken = C.uniek(alle.flatMap((s) => s.weken.map((w) => w.maandag))).sort();
-    sec.appendChild(h("p", { class: "muted", text: "De bespreeklijst: per student de aanwezigheid, van laag naar hoog, afgezet tegen de norm, met de plannen van aanpak. Per student tellen alle eigen lessen die doorgingen en niet op afspraak waren. Klik op een student voor het detail. Dit tabblad bevat namen en is voor begeleiding: let op bij scherm delen of presenteren." }));
     const norm = D.norm == null ? DtAanwezig.NORM : D.norm;
     /* Het hele percentage zoals de andere pagina's het tonen; daarmee wordt ook bepaald wie onder de norm zit. */
     const heel = (s) => DtAanwezig.pct(s.aanwezig, s.lessen, null), onder = (s) => DtAanwezig.onderNorm(heel(s), norm);
@@ -112,9 +111,9 @@
     const teller = h("span", { class: "muted", role: "status", "aria-live": "polite" });
     const normIn = h("input", { type: "number", min: "0", max: "100", step: "1", value: String(norm), "aria-label": "Norm voor de aanwezigheid, in procenten", style: "width:64px" });
     normIn.addEventListener("change", () => { D.zetNorm(normIn.value); D.tekenTab("studenten"); });
-    sec.appendChild(h("div", { class: "controls geen-print" }, [h("label", {}, ["Zoeken", zoekIn]), h("label", {}, ["Toon", soortSel]), h("label", {}, ["Norm %", normIn]), teller]));
+    D.keuzes(sec, [h("label", {}, ["Zoeken", zoekIn]), h("label", {}, ["Toon", soortSel]), h("label", {}, ["Norm %", normIn])]);
 
-    const wrap = h("div", { class: "tabel-wrap" }), t = h("table", { class: "lijst" }), hr = t.createTHead().insertRow(), tb = t.createTBody();
+    const wrap = h("div", { class: "tabel-wrap" }), t = h("table", { class: "lijst dicht" }), hr = t.createTHead().insertRow(), tb = t.createTBody();
     KOL.forEach(([k, n, num]) => {
       const th = h("th", { scope: "col", class: num ? "num" : "", "aria-sort": sorteer === k ? (richting > 0 ? "ascending" : "descending") : "none" },
         h("button", { type: "button", text: n + (sorteer === k ? (richting > 0 ? " ▲" : " ▼") : ""), title: "Sorteren op " + n.toLowerCase(), onclick: () => { if (sorteer === k) richting = -richting; else { sorteer = k; richting = k === "naam" || k === "pct" || k === "trend" ? 1 : -1; } D.tekenTab("studenten"); } }));
@@ -134,9 +133,9 @@
       rijen.forEach((s) => {
         const tr = tb.insertRow(); tr.className = "klik" + (D.student === s.sid ? " sel" : ""); tr.dataset.sid = s.sid;
         const kies = () => { D.student = D.student === s.sid ? null : s.sid; D.tekenTab("studenten"); const d = D.wortel.getElementById("student-detail"); if (d) { d.scrollIntoView({ block: "nearest", behavior: "smooth" }); d.focus({ preventScroll: true }); } };
-        const td = tr.insertCell(); td.appendChild(h("button", { type: "button", class: "rijknop", text: s.naam, "aria-expanded": String(D.student === s.sid), onclick: (e) => { e.stopPropagation(); kies(); } })); td.appendChild(h("span", { class: "sub", text: `${s.klas} · ${s.lessen} lessen` }));
-        if (s.status) td.appendChild(h("span", { class: "merk status", title: "Telt niet mee in de cijfers van de klas", text: DashData.STATUS[s.status] }));
-        if (onder(s)) td.appendChild(h("span", { class: "merk hoog", title: `Minder dan ${norm}% aanwezig in deze selectie`, text: "onder de norm" }));
+        const td = tr.insertCell(); td.appendChild(h("button", { type: "button", class: "rijknop", text: s.naam, "aria-expanded": String(D.student === s.sid), onclick: (e) => { e.stopPropagation(); kies(); } })); const meta = td.appendChild(h("div", { class: "st-meta" }, [h("span", { text: `${s.klas} · ${s.lessen} lessen` })]));
+        if (s.status) meta.appendChild(h("span", { class: "merk status", title: "Telt niet mee in de cijfers van de klas", text: DashData.STATUS[s.status] }));
+        if (onder(s)) meta.appendChild(h("span", { class: "merk hoog", title: `Minder dan ${norm}% aanwezig in deze selectie`, text: "onder de norm" }));
         tr.addEventListener("click", kies);
         const pc = heel(s), p = U.num(tr, pc == null ? "—" : `${pc}%`); p.classList.add(C.toon(s.pct));
         U.num(tr, C.pt(s.trend), s.trend == null ? "" : s.trend < -0.05 ? "down" : s.trend > 0.05 ? "up" : "");
@@ -154,6 +153,6 @@
     vulTabel();
     wrap.appendChild(t);
     if (D.student) paneel(D, D.student, sec);
-    sec.appendChild(wrap);
+    U.blok(sec, { titel: "Bespreeklijst", uitleg: "Klik op een student voor het detail. Dit tabblad bevat namen: let op bij scherm delen.", acties: teller }).appendChild(wrap);
   } });
 })();

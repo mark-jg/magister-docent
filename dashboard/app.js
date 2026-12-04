@@ -16,20 +16,24 @@ var Dash = (() => {
   /* "periode" is de lesperiode uit het rooster (P1, P2, …); de periode in de balk (datums) is het tijdvak. */
   const LABEL = { periode: "Lesperiode", docent: "Docent", vak: "Vak" };
   /* Opleiding en klas kies je in de balk van Analytics (het niveau), niet meer als filter. */
-  const FILTERS = ["periode", "docent", "vak"];
+  const FILTERS = ["docent", "vak"];
   const periodeNaam = (v) => (/^P\d$/.test(v) ? "Periode " + v.slice(1) : v);
   const $ = (id) => (Dash.wortel ? Dash.wortel.getElementById(id) : null);
   const ROUTE = "aanwezigdash";
-  /* De zes tabbladen van Analytics, elk met een of meer weergaven (views/*.js). Heeft een tabblad er meer, dan
+  /* De acht tabbladen van Analytics, elk met een of meer weergaven (views/*.js). Heeft een tabblad er meer, dan
    * staan ze als keuze boven de inhoud. */
   const GROEPEN = [
-    { id: "overzicht", titel: "Overzicht", views: ["overzicht", "klassen", "opl-boom"] },
+    { id: "overzicht", titel: "Overzicht", views: ["overzicht"] },
+    { id: "opleidingen", titel: "Opleidingen", views: ["opl-boom"] },
+    { id: "klassen", titel: "Klassen", views: ["klassen"] },
     { id: "studenten", titel: "Studenten", views: ["studenten", "lr-student"] },
     { id: "vakken", titel: "Vakken en docenten", views: ["vakken", "vakperklas", "lr-vak", "lr-docent"] },
     { id: "lessen", titel: "Lessen", views: ["weekrooster", "lr-les", "lr-week"] },
     { id: "signaleringen", titel: "Signaleringen", views: ["signaleringen", "samenhang"] },
     { id: "inschrijvingen", titel: "Inschrijvingen", views: ["opl-verloop", "opl-mutaties", "opl-opslag"] },
   ];
+  /* De naam op de weergaveknop, waar die anders moet zijn dan de titel van de weergave (die ook in de PDF staat). */
+  const KNOP = { studenten: "Bespreeklijst" };
   const groepVan = (id) => GROEPEN.find((g) => g.views.includes(id)) || GROEPEN[0];
 
   const D0 = { klassen: [], studenten: [], studentRijen: [], telRijen: [], lesmomenten: [], vervallen: [], controles: [] };
@@ -60,6 +64,9 @@ var Dash = (() => {
         samenGemist: () => r("samenGemist", () => C.samenGemist(D.telRijen, p)),
         signalen: () => r("signalen", () => C.signalen(me.klasweek(), me.eigentrend(), me.overgangen(), me.dagparen(), p)),
         studenten: () => r("studenten", () => C.studenten(D.studentRijen, p)),
+        /* De periode waarmee vergeleken wordt: { naam, weken, klassen: Map(klas → totaal), rijen: Map(vak en docent → totaal) } of null. */
+        verg: () => r("verg", () => { const V = this.Dverg; if (!V) return null;
+          return { naam: this.vergPer.naam, weken: C.weken(V.lesmomenten, p), klassen: new Map(C.klastotaal(C.klasweek(V.lesmomenten, p), D.klassen).map((t) => [t.klas, t])), rijen: new Map(C.rijen(C.rijweek(V.lesmomenten, p)).map((x) => [x.rij, x])) }; }),
         /* Per student de rijen in het filter, alle rijen (voor de uren) en de signaleringen. */
         perStudent: () => r("perStudent", () => {
           const basis = new Map(C.groepen(C.studentBasis(D.studentRijen, p), (x) => x.sid)), alles = new Map(C.groepen(C.studentAlles(D.studentRijen, p), (x) => x.sid));
@@ -135,17 +142,24 @@ var Dash = (() => {
       try {
         await DashOpslag.onderhoud();
         if (this.inst.bewaren) for (const rec of await DashOpslag.alle()) { this.pakketten.set(rec.klas, rec.pakket); this.bewaard.set(rec.klas, rec.bewaard); }
-      } catch (e) { console.warn("[Docent Tools] lokale opslag", e); }
+      } catch (e) { if (!/context invalidated/i.test(String(e?.message || e))) console.warn("[Docent Tools] lokale opslag", e); }
       if (this.pakketten.size) { this.Dvol = DashData.bouw([...this.pakketten.values()]); this.D = this.snij(); }
     },
     /* De periode uit de balk: alle weergaven en exports rekenen met de lessen daarbinnen. De klassen, de studenten
      * en de controle van het ophalen blijven die van de hele opgehaalde periode. */
     snij() {
-      const V = this.Dvol || D0, per = DtAnalytics.periode(DT);
+      const V = this.Dvol || D0;
+      /* De lesperiodes uit het rooster staan als keuze in het periodemenu, met de datums waarop ze voorkomen. */
+      const les = new Map();
+      for (const r of V.lesmomenten) { if (!r.periode) continue; const x = les.get(r.periode); if (!x) les.set(r.periode, { a: r.datum, b: r.datum }); else { if (r.datum < x.a) x.a = r.datum; if (r.datum > x.b) x.b = r.datum; } }
+      DtAnalytics.zetLesperiodes(DT, [...les.entries()].sort((x, y) => x[1].a.localeCompare(y[1].a)).map(([k, x]) => ({ key: "les:" + k, naam: periodeNaam(k), van: new Date(x.a + "T00:00:00"), tot: new Date(x.b + "T23:59:59") })));
+      const per = DtAnalytics.periode(DT), vg = this.vergPer = DtAnalytics.vergelijk(DT);
+      const op = (x) => { if (x.key === "jaar") return V; const a = DashData.ymd(x.van), b = DashData.ymd(x.tot), in_ = (r) => r.datum >= a && r.datum <= b;
+        return { ...V, studentRijen: V.studentRijen.filter(in_), telRijen: V.telRijen.filter(in_), lesmomenten: V.lesmomenten.filter(in_), vervallen: V.vervallen.filter(in_) }; };
       this.p.tijdvak = per.key === "jaar" ? "" : `${per.key === "eigen" ? "" : per.naam + ", "}${U.nl(per.van)} t/m ${U.nl(per.tot)}`;
-      if (per.key === "jaar") return V;
-      const a = DashData.ymd(per.van), b = DashData.ymd(per.tot), in_ = (r) => r.datum >= a && r.datum <= b;
-      return { ...V, studentRijen: V.studentRijen.filter(in_), telRijen: V.telRijen.filter(in_), lesmomenten: V.lesmomenten.filter(in_), vervallen: V.vervallen.filter(in_) };
+      this.perNaam = per.naam;
+      this.Dverg = vg ? op(vg) : null;
+      return op(per);
     },
     volgPeriode() {
       if (!this.pagina) return;
@@ -244,22 +258,22 @@ var Dash = (() => {
         /* Bovenaan alleen wat je steeds nodig hebt: de weergaven van het tabblad en, rechts, de korte stand. */
         h("div", { class: "boven geen-print" }, [
           h("div", { class: "subs", id: "subs", role: "group", "aria-label": "Weergave" }),
+          /* Wat er is opgehaald; valt er iets op te letten, dan staat dat er als een rustige verwijzing achter. */
           h("p", { class: "stand", id: "stand", role: "status", "aria-live": "polite" }),
         ]),
-        h("div", { id: "waarschuwingen", role: "status", "aria-live": "polite" }),
         h("dna-card", { class: "leeg", id: "leeg", hidden: true }, [
           h("h2", { text: "De gegevens worden opgehaald" }),
-          h("p", { text: "De aanwezigheid van het gekozen niveau (opleiding, leerjaar of klas, bovenaan) wordt vanzelf opgehaald. Dat gaat met je eigen sessie, hier in Magister. De eerste keer duurt het ongeveer een seconde per student; daarna worden alleen de laatste weken aangevuld." }),
-          h("p", { class: "muted", style: "margin-top:8px", text: "De gegevens staan alleen in het geheugen van dit Magister-tabblad. Herlaad of sluit je het, dan zijn ze weg (tenzij je onderaan \"Lokaal bewaren op deze computer\" aanzet)." }),
+          h("p", { text: "De eerste keer duurt dat ongeveer een seconde per student; daarna worden alleen de laatste weken aangevuld." }),
         ]),
         h("div", { id: "inhoud", hidden: true }, [
           /* Magisters kaart heeft een eigen binnenkant: de indeling staat daarom op een eigen vak in de kaart. */
           h("div", { id: "filters", class: "filters geen-print", role: "group", "aria-label": "Filters" }, [
             h("span", { class: "muted", text: "Filter" }),
             ...FILTERS.map((f) => h("select", { id: "f-" + f, "aria-label": LABEL[f], onchange: (e) => this.zet({ [f]: e.target.value }) })),
+            /* De keuzes van de weergave zelf (zoeken, sorteren, week): altijd hier, achter de filters. */
+            h("span", { class: "keuzes", id: "keuzes" }),
           ]),
           h("div", { class: "chips", id: "chips", "aria-label": "Actieve filters" }),
-          h("p", { class: "lead", id: "lead" }),
           h("div", { class: "print-kop", id: "printKop", "aria-hidden": "true" }),
           h("div", { id: "bladen" }, h("section", { class: "blad", id: "blad" })),
         ]),
@@ -378,7 +392,11 @@ var Dash = (() => {
       if (wacht) delen.push(`${wacht} ${wacht === 1 ? "klas" : "klassen"} nog niet bijgewerkt`);
       const school = wacht ? knop("Hele school ophalen", () => this.vulAan(false, true)) : null;
       if (school) school.title = "Dat duurt enkele minuten. Een opleiding kiezen in de balk gaat sneller: die wordt vanzelf opgehaald.";
-      el.replaceChildren(delen.join(" · "), delen.length ? " " : "", school || knop(zicht.length ? "Verversen" : "Ophalen", () => this.vulAan(true, true)));
+      const lo = this._letop, n = lo ? lo.tekst.length : 0;
+      const let_op = !n ? null : h("button", { type: "button", class: "letop geen-print", title: "Bekijk wat er aan de hand is",
+        text: lo.geen && n === 1 ? `${lo.geen} ${lo.geen === 1 ? "klas" : "klassen"} zonder gegevens` : `${n} ${n === 1 ? "melding" : "meldingen"}`,
+        onclick: () => this.venster("Meldingen", lo.tekst.map((t) => h("p", { text: t })), [U.knop("Sluiten", () => this.sluitVenster())]) });
+      el.replaceChildren(delen.join(" · "), ...(let_op ? [delen.length ? " · " : "", let_op] : []), delen.length ? " " : "", school || knop(zicht.length ? "Verversen" : "Ophalen", () => this.vulAan(true, true)));
     },
 
     /* ---------- filters en tabbladen ---------- */
@@ -409,9 +427,12 @@ var Dash = (() => {
     tekenSubs() {
       const el = $("subs"); if (!el) return;
       const g = groepVan(this.actief);
-      el.replaceChildren(...(g.views.length < 2 ? [] : g.views.map((id) => { const v = this.views.find((x) => x.id === id); return v ? h("button", { type: "button", class: "sub", text: v.id === "studenten" ? "Bespreeklijst" : v.titel, "aria-pressed": String(id === this.actief), onclick: () => this.toon(id) }) : null; }).filter(Boolean)));
+      el.replaceChildren(...(g.views.length < 2 ? [] : g.views.map((id) => { const v = this.views.find((x) => x.id === id); return v ? h("button", { type: "button", class: "sub", text: KNOP[v.id] || v.titel, "aria-pressed": String(id === this.actief), onclick: () => this.toon(id) }) : null; }).filter(Boolean)));
     },
     sectie() { return $("blad"); },
+    /* Zet de keuzes van een weergave in de balk bij de filters. Wordt de weergave ergens anders getekend (voor de
+     * PDF), dan blijven ze weg. */
+    keuzes(sec, delen) { if (sec === this.sectie()) $("keuzes")?.replaceChildren(...delen.filter(Boolean)); },
     tekenTab(id = this.actief, sec = this.sectie()) {
       const v = this.views.find((x) => x.id === id);
       if (!v || !sec) return;
@@ -420,8 +441,9 @@ var Dash = (() => {
       /* Een weergave met een eigen filter (die van Lesregistraties) laat het filter van de pagina weg. */
       if (sec === this.sectie()) {
         const f = $("filters"), c = $("chips"); if (f) f.hidden = !!v.eigenFilter; if (c) c.hidden = !!v.eigenFilter;
+        $("keuzes")?.replaceChildren();
         /* De samenvattende zin hoort bij het overzicht; de stand en de meldingen gaan over de opgehaalde klassen. */
-        $("lead").hidden = id !== "overzicht"; $("stand").hidden = !!v.zonderKlassen; $("waarschuwingen").hidden = !!v.zonderKlassen;
+        $("stand").hidden = !!v.zonderKlassen;
         /* Een weergave die geen opgehaalde klassen nodig heeft (inschrijvingen) staat er ook zonder. */
         $("leeg").hidden = this.pakketten.size > 0 || !!v.zonderKlassen; $("inhoud").hidden = !this.pakketten.size && !v.zonderKlassen;
       }
@@ -450,9 +472,7 @@ var Dash = (() => {
 
     tekenKop() {
       if (!this.pagina) return;
-      const D = this.D, k = this.pakketten.size ? this.calc.kpi() : null, inst = this.inst;
-      $("lead").textContent = !this.pakketten.size ? "" : !k ? "Geen klaslessen in deze selectie."
-        : `In de huidige selectie is ${C.pct(k.totaal_pct)} van de lessen bezocht. In de laatste weken (${k.eind_weken || "—"}) was dat ${C.pct(k.eind_pct)}, ${C.pt(k.delta)} ten opzichte van de eerste lesweken.`;
+      const D = this.D, inst = this.inst;
       /* De klassen: één compacte tabel. Een klas waarvan studenten niet op te halen waren krijgt daar een merkje. */
       const mis = (kl) => (!kl.niet_opgehaald ? null : h("span", { class: "merk hoog", title: "Van deze studenten waren de gegevens niet op te halen; ze tellen niet mee. Ververs de klas om het opnieuw te proberen.",
         text: kl.niet_opgehaald === kl.studenten ? "niets opgehaald" : `${kl.niet_opgehaald} niet opgehaald` }));
@@ -482,7 +502,9 @@ var Dash = (() => {
       const geen = D.klassen.filter((kl) => kl.studenten && kl.niet_opgehaald === kl.studenten && inZicht(kl.klas)).map((kl) => kl.klas);
       if (geen.length) kort.push(`geen gegevens van ${geen.join(", ")}`);
       if (geen.length) w.push(`Van ${geen.join(", ")} ${geen.length === 1 ? "was" : "waren"} geen gegevens op te halen; ${geen.length === 1 ? "die klas telt" : "die klassen tellen"} niet mee. Ververs de klas om het opnieuw te proberen; blijft het zo, dan mag je de aanwezigheid van deze studenten in Magister mogelijk niet inzien.`);
-      $("waarschuwingen").replaceChildren(...(!w.length ? [] : [h("details", { class: "let-op" }, [h("summary", { text: `Let op: ${kort.join(" · ")}` }), ...w.map((t) => h("p", { text: t }))])]));
+      /* Geen rode regel boven de cijfers: de stand krijgt er een verwijzing bij, de toelichting staat in een venster. */
+      this._letop = { geen: geen.length, tekst: w };
+      this.tekenStand();
       /* Opslag */
       const tot = inst.bewaren && this.bewaard.size ? Math.min(...[...this.bewaard.values()].map((b) => b + inst.dagen * 864e5)) : null;
       $("bewaardTot").hidden = !tot; if (tot) $("bewaardTot").textContent = `Lokaal bewaard tot ${U.nl(tot)} (daarna automatisch gewist).`;

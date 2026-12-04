@@ -173,3 +173,24 @@ test("Lesregistraties: na Terug meteen weer open, en een openen dat nog wacht bo
   L.mount(DT);
   assert.strictEqual(gevraagd, 2);
 });
+
+test("periode: lesperiodes uit het rooster zijn een keuze, en vergelijken kan met de periode ervoor of een andere periode", () => {
+  const { A, DT } = omgeving(), nu = new Date(2026, 11, 4, 12), sj = new Date(2026, 7, 1);
+  A.periodeKeuzes = function (DT_, n) { const terug = (d) => new Date(n.getFullYear(), n.getMonth(), n.getDate() - d); return [{ key: "jaar", naam: "Dit schooljaar", van: sj, tot: n }, { key: "4w", naam: "Laatste 4 weken", van: terug(28), tot: n }, ...(this._lesper || [])]; };
+  A.vulBalk = () => {};
+  A._lesper = [{ key: "les:P1", naam: "Periode 1", van: new Date(2026, 8, 1), tot: new Date(2026, 10, 13, 23, 59, 59) }];
+  A._per = { key: "les:P1" };
+  assert.strictEqual(A.periode(DT, nu).naam, "Periode 1");
+  assert.strictEqual(A.vergelijk(DT, nu), null, "zonder keuze geen vergelijking");
+  A._per = { key: "4w", verg: { key: "voor" } };
+  const v = A.vergelijk(DT, nu);
+  assert.deepStrictEqual([v.van.getMonth(), v.van.getDate(), v.tot.getMonth(), v.tot.getDate()], [9, 8, 10, 5], "even lang, direct ervoor");
+  A._per = { key: "jaar", verg: { key: "voor" } };
+  assert.strictEqual(A.vergelijk(DT, nu), null, "voor het schooljaar is er niets opgehaald");
+  A._per = { key: "4w", verg: { key: "les:P1" } };
+  assert.strictEqual(A.vergelijk(DT, nu).naam, "Periode 1");
+  A._per = { key: "les:P1", verg: { key: "les:P1" } };
+  assert.strictEqual(A.vergelijk(DT, nu), null, "een periode met zichzelf vergelijken doet niets");
+  A._per = { key: "4w", verg: { key: "eigen", van: "2026-09-01", tot: "2026-09-30" } };
+  assert.strictEqual(A.vergelijk(DT, nu).key, "eigen");
+});

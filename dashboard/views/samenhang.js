@@ -32,33 +32,31 @@
   Dash.view({ id: "samenhang", titel: "Samenhang", teken(sec, D) {
     const groot = (r) => r.gem_lln == null || r.gem_lln >= C.GROEP_MIN;
     const et = D.calc.eigentrend().filter(groot), ov = D.calc.overgangen().filter((r) => r.keer >= 3 && groot(r)), dp = D.calc.dagparen(), sg = D.calc.samenGemist();
-    sec.appendChild(h("p", { class: "muted", text: "Deze blikken kijken naar de hele klas en vergelijken elk vak met de andere lessen van dezelfde klas in dezelfde week. De filters Vak en Docent lichten rijen uit, maar halen niets weg: anders valt er niets te vergelijken." }));
+    D.keuzes(sec, [h("span", { class: "muted", text: "Vak en Docent lichten rijen uit, maar halen niets weg." })]);
+    let b;
     if (!et.length && !ov.length && !dp.length && !sg.length) return U.leegte(sec, "Te weinig lessen in deze selectie om samenhang te berekenen (minstens vier weken nodig).");
 
     if (et.length) trendGrafiek(sec, et, D);
 
-    sec.appendChild(h("h3", { text: "Overgangen: van de ene les naar de volgende" }));
-    sec.appendChild(h("p", { class: "muted", text: "Zitten er bij de volgende les meer of minder studenten dan bij de les ervoor? \"Gecorrigeerd\" haalt eraf wat er op die tijdstippen altijd gebeurt (later op de dag is het vaak leger), zodat het verschil bij dit vak overblijft." }));
-    if (!ov.length) U.leegte(sec, "Geen aansluitende lessen die minstens drie keer voorkwamen.");
-    else U.lijst(sec, [["Van"], ["Naar"], ["Wanneer"], ["Keer", 1], ["Verschil", 1], ["Gecorrigeerd", 1]], ov, (tr, r) => {
+    b = U.blok(sec, { titel: "Overgangen: van de ene les naar de volgende", uitleg: "Meer of minder studenten dan bij de les ervoor? \"Gecorrigeerd\" haalt eraf wat op die tijdstippen altijd gebeurt." });
+    if (!ov.length) U.leegte(b, "Geen aansluitende lessen die minstens drie keer voorkwamen.");
+    else U.lijst(b, [["Van"], ["Naar"], ["Wanneer"], ["Keer", 1], ["Verschil", 1], ["Gecorrigeerd", 1]], ov, (tr, r) => {
       if (!(C.inSel(r.van, D.p) || C.inSel(r.naar, D.p))) tr.style.opacity = 0.4;
       U.twee(tr.insertCell(), ...naam(r.van)); U.twee(tr.insertCell(), ...naam(r.naar)); U.twee(tr.insertCell(), r.tijd, r.klassen);
       U.num(tr, r.keer); U.num(tr, pt1(r.verschil_pt)); kleur(U.num(tr, pt1(r.gecorrigeerd_pt)), r.gecorrigeerd_pt, 5);
     });
 
-    sec.appendChild(h("h3", { text: "Samen op en neer (klas)" }));
-    sec.appendChild(h("p", { class: "muted", text: "Klasbenadering: is op dagen dat het ene vak slechter bezocht wordt dan normaal, het andere dat ook? 1 = altijd samen, 0 = geen verband. Dit zegt iets over de klas als geheel, niet over wie er wegblijft." }));
-    if (!dp.length) U.leegte(sec, "Geen paren van vakken die minstens vijf dagen samen op het rooster stonden.");
-    else U.lijst(sec, [["Vak"], ["Vak"], ["Dagen", 1], ["Direct na elkaar"], ["Samenhang", 1]], dp.slice(0, 25), (tr, r) => {
+    b = U.blok(sec, { titel: "Samen op en neer (klas)", uitleg: "Wordt het ene vak slechter bezocht dan normaal, het andere dan ook? 1 = altijd samen, 0 = geen verband. Over de klas als geheel, niet over wie er wegblijft." });
+    if (!dp.length) U.leegte(b, "Geen paren van vakken die minstens vijf dagen samen op het rooster stonden.");
+    else U.lijst(b, [["Vak"], ["Vak"], ["Dagen", 1], ["Direct na elkaar"], ["Samenhang", 1]], dp.slice(0, 25), (tr, r) => {
       if (!(C.inSel(r.a, D.p) || C.inSel(r.b, D.p))) tr.style.opacity = 0.4;
       U.twee(tr.insertCell(), ...naam(r.a)); U.twee(tr.insertCell(), ...naam(r.b)); U.num(tr, r.dagen); tr.insertCell().textContent = r.aansluitend;
       U.num(tr, r.samenhang.toFixed(2).replace(".", ","), r.samenhang >= 0.75 ? "down" : "");
     });
 
-    sec.appendChild(h("h3", { text: "Samen gemist (per student)" }));
-    sec.appendChild(h("p", { class: "muted", text: `Per student geteld: wie het eerste vak mist, mist die op dezelfde dag ook het tweede, en vaker dan diezelfde studenten dat tweede vak gewoonlijk missen? Dit kijkt naar dezelfde personen en is daarmee scherper dan de klasbenadering hierboven. Alleen paren met minstens ${C.DREMPELS.samenDagen} keer en minstens ${C.GROEP_MIN} studenten; er staan geen namen in.` }));
-    if (!sg.length) U.leegte(sec, "Geen paren van vakken die vaak genoeg samen gemist zijn.");
-    else U.lijst(sec, [["Wie dit vak mist…"], ["…mist ook"], ["Keer", 1], ["Studenten", 1], ["Ook gemist", 1], ["Gewoonlijk", 1], ["Verschil", 1]], sg.slice(0, 25), (tr, r) => {
+    b = U.blok(sec, { titel: "Samen gemist (per student)", uitleg: `Per student geteld: wie het eerste vak mist, mist die dezelfde dag ook het tweede, vaker dan gewoonlijk? Alleen paren met minstens ${C.DREMPELS.samenDagen} keer en ${C.GROEP_MIN} studenten; zonder namen.` });
+    if (!sg.length) U.leegte(b, "Geen paren van vakken die vaak genoeg samen gemist zijn.");
+    else U.lijst(b, [["Wie dit vak mist…"], ["…mist ook"], ["Keer", 1], ["Studenten", 1], ["Ook gemist", 1], ["Gewoonlijk", 1], ["Verschil", 1]], sg.slice(0, 25), (tr, r) => {
       if (!(C.inSel(r.a, D.p) || C.inSel(r.b, D.p))) tr.style.opacity = 0.4;
       U.twee(tr.insertCell(), ...naam(r.a)); U.twee(tr.insertCell(), ...naam(r.b)); U.num(tr, r.dagen); U.num(tr, r.studenten); U.num(tr, C.pct(r.kans)); U.num(tr, C.pct(r.verwacht));
       U.num(tr, pt1(r.verschil_pt), r.verschil_pt >= 20 ? "down" : "");

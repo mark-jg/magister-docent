@@ -101,7 +101,8 @@ var DashUI = (() => {
     kolommen.forEach(([n, num]) => hr.appendChild(h("th", { scope: "col", class: num ? "num" : "", text: n })));
     const tb = t.createTBody();
     rijen.forEach((r) => vul(tb.insertRow(), r));
-    el.appendChild(h("dna-card", { class: "tabel-wrap" }, t));
+    /* In een kaart staat de tabel los; daarbuiten krijgt ze haar eigen kaart. */
+    el.appendChild(h(el.closest && el.closest(".kaart") ? "div" : "dna-card", { class: "tabel-wrap" }, t));
     return t;
   }
   const twee = (td, a, b) => { td.textContent = a; if (b) td.appendChild(h("span", { class: "sub", text: b })); return td; };
@@ -116,6 +117,13 @@ var DashUI = (() => {
      * breedte van de grafiek nog niet te meten. */
     ouder.appendChild(h("div", { class: "kaart grafiek" }, [h("div", { class: "grafiek-kop" }, [h(niveau, { text: titel }), kn]), uitleg ? h("p", { class: "muted", text: uitleg }) : null, legenda, chart]));
     return { chart, legenda };
+  }
+  /* Een kaart zoals die van een grafiek, voor een tabel of een andere weergave: de titel, rechts wat erbij hoort
+   * (een telling), één regel uitleg en het vak voor de inhoud. Zo ziet elk onderdeel van een tabblad er hetzelfde uit. */
+  function blok(ouder, { titel, uitleg = "", acties = null, niveau = "h3" }) {
+    const lijf = h("div", { class: "blok-lijf" });
+    ouder.appendChild(h("div", { class: "kaart blok" }, [h("div", { class: "grafiek-kop" }, [h(niveau, { text: titel }), acties]), uitleg ? h("p", { class: "muted", text: uitleg }) : null, lijf]));
+    return lijf;
   }
   const staal = (kleur, tekst, soort = "") => h("span", {}, [h("i", { class: "sw " + soort, style: soort === "streep" ? "" : `background:${kleur}` }), tekst]);
 
@@ -232,5 +240,5 @@ var DashUI = (() => {
   }
   const nl = (ms, metTijd = false) => new Date(ms).toLocaleDateString("nl-NL", { day: "numeric", month: "short", year: "numeric", ...(metTijd ? { hour: "2-digit", minute: "2-digit" } : {}) });
 
-  return { KLEIN, h, knop, schaduw, breedte, tip, metTip, cel, heat, wekenVan, lijst, twee, num, grafiek, staal, kader, yAs, verloop, sparkline, losseSvg, svgNaarPng, kopieer, leegte, signaal, nl };
+  return { KLEIN, h, knop, schaduw, breedte, tip, metTip, cel, heat, wekenVan, lijst, twee, num, grafiek, blok, staal, kader, yAs, verloop, sparkline, losseSvg, svgNaarPng, kopieer, leegte, signaal, nl };
 })();
