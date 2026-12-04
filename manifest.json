@@ -99,6 +99,7 @@
         "dashboard/views/studenten.js",
         "dashboard/views/lessen.js",
         "dashboard/views/opleidingen.js",
+        "dashboard/views/wizard.js",
         "dashboard/export.js",
         "content/modules/lesopslag.js",
         "content/modules/bron.js",

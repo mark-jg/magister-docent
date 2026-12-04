@@ -51,12 +51,40 @@ var DtAnalytics = {
     const o = kan.find((x) => x.id === id) || kan.find((x) => x.id === this.laatst()) || kan[0];
     for (const x of this.ONDERDELEN) if (x !== o) { const m = DT.module(x.module); if (m && DT.actief(x.module)) { try { x.sluit(m); } catch (e) { console.warn("[Docent Tools] analytics sluiten", e); } } }
     this.onthoud(o.id);
+    /* Analytics zelf gevraagd terwijl de wizard open staat (of het laatst open stond): die sluit, en Analytics opent
+     * op een gewoon tabblad. */
+    if (o.id === "dashboard" && typeof Dash !== "undefined" && Dash.actief === "wizard") { try { o.sluit(DT.module(o.module)); } catch {} Dash.toon("overzicht"); }
     /* Het adres wijst meteen naar het nieuwe onderdeel. Zo opent het vorige niet opnieuw terwijl het nieuwe nog op
      * Magister wacht (elk onderdeel kijkt naar de route om na Terug of herladen weer te openen). */
     if (o.route && this.opAanwezigheid(DT)) { const [p, extra] = o.route(DT.module(o.module)); DT.route.zet(p, extra); }
     o.open(DT, DT.module(o.module));
     return true;
   },
+
+  /* Analyse maken: de wizard is een tabblad van het dashboard; het menu-item opent de pagina daarop. */
+  WIZARD_ICOON: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 5h16v11H4zM9 20h6M12 16v4M8 12l2.5-3 2.5 2 3-3.5"/></svg>`,
+  wizard(DT) {
+    const m = DT.module("aanwezigdash");
+    if (!m || !DT.actief("aanwezigdash")) { DT.toast("Analyse maken gebruikt het dashboard van Analytics. Zet \"Analytics: Dashboard\" aan bij Modules in de zijkolom (Alt+D).", "info", 6000); return false; }
+    for (const x of this.ONDERDELEN) if (x.id !== "dashboard") { const o = DT.module(x.module); if (o && DT.actief(x.module)) { try { x.sluit(o); } catch {} } }
+    /* Staat Analytics open, dan sluit die eerst: de wizard is een eigen pagina. */
+    if (typeof Dash !== "undefined") { if (Dash.pagina && !Dash.solo) m.sluit(true); Dash.toon("wizard"); }
+    if (this.opAanwezigheid(DT)) DT.route.zet("aanwezigdash", { tab: "wizard" });
+    m.open(DT);
+    return true;
+  },
+  /* Een klik op een ander item van het hoofdmenu sluit de eigen pagina op Aanwezigheid (Analytics, Analyse maken,
+   * Lesregistraties), ook als Magister daarbij niet van adres wisselt: Magisters eigen Aanwezigheid toont dan weer
+   * Magisters pagina. */
+  menuSluit(DT) {
+    const ul = document.querySelector("ul.main-menu"); if (!ul || ul._dtAnSluit) return;
+    ul._dtAnSluit = true;
+    ul.addEventListener("click", (e) => {
+      if (!e.target.closest?.("a") || e.target.closest("#dt-menu-analytics, #dt-menu-wizard, #dt-menu-opleidingen, #dt-menu-meer, #dt-menu-pas")) return;
+      for (const id of ["aanwezigdash", "lesreg"]) { const m = DT.module(id); if (m && DT.actief(id) && DT.route.nu(id)) { try { m.sluit(); } catch (err) { console.warn("[Docent Tools] sluiten na menuklik", err); } } }
+    }, true);
+  },
+  wizardOpen() { return !!document.querySelector("#dt-adp") && typeof Dash !== "undefined" && Dash.actief === "wizard"; },
 
   /* De bespreeklijst voor het teamoverleg: het tabblad Studenten van het dashboard (norm, onder de norm, plannen
    * van aanpak). Was een los venster; de ingangen van toen komen hier uit. */
@@ -372,11 +400,12 @@ var DtAnalytics = {
    * item zijn markering terug; wisselt Magister van pagina, dan zet Magister zelf het nieuwe actieve item. */
   PAGINAS: "#dt-adp, #dt-lrp, #dt-oplp",
   markeer() {
-    const los = this.oplLos(DT);
+    const los = this.oplLos(DT), wiz = this.wizardOpen();
     if (los) this.oplMarkeer();
     const ul = document.querySelector("ul.main-menu"), li = ul && ul.querySelector(":scope > #dt-menu-analytics");
     if (!li) return;
-    if (document.querySelector(los ? "#dt-adp, #dt-lrp" : this.PAGINAS)) {
+    /* Staat de wizard open, dan is Analyse maken het actieve item (zie de module wizard), niet Analytics. */
+    if (!wiz && document.querySelector(los ? "#dt-adp, #dt-lrp" : this.PAGINAS)) {
       const ander = ul.querySelector(":scope > li.active:not(#dt-menu-analytics)");
       if (ander) { this._wasActief = ander.id || ""; ander.classList.remove("active"); }
       li.classList.add("active");
@@ -536,5 +565,31 @@ DT.register({
     const hoofd = [...li.parentElement.querySelectorAll(":scope > li")].find((x) => /^aanwezigheid$/i.test(tekst(x)));
     if (hoofd && hoofd.nextElementSibling !== li) hoofd.after(li);
     DtAnalytics.markeer();
+  },
+});
+
+/* Analyse maken (de wizard): een eigen item in het hoofdmenu, onder Analytics of Aanwezigheid. Standaard uit. */
+DT.register({
+  id: "wizard",
+  init(DT) {
+    if (!DT.isTop) return;
+    this._stop = DT.observe(() => this.mount(DT), { debounce: 300, poll: 1500 });
+  },
+  destroy() { this._stop && this._stop(); document.querySelectorAll("#dt-menu-wizard").forEach((el) => el.remove()); },
+  mount(DT) {
+    const li = DT.menuItem({ id: "dt-menu-wizard", titel: "Analyse maken", tip: "Analyse maken (Docent Tools)", icoon: DtAnalytics.WIZARD_ICOON, href: "#/aanwezigheid", klik: () => DtAnalytics.wizard(DT) });
+    if (!li) return;
+    const ul = li.parentElement, tekst = (x) => { const a = [...x.children].find((c) => c.localName === "a"); return a ? (a.querySelector("span.caption") || a).textContent.replace(/\s+/g, " ").trim() : ""; };
+    const voor = ul.querySelector(":scope > #dt-menu-analytics") || [...ul.querySelectorAll(":scope > li")].find((x) => /^aanwezigheid$/i.test(tekst(x)));
+    if (voor && voor.nextElementSibling !== li) voor.after(li);
+    /* Het actieve item zolang de wizard open staat; daarna krijgt Magisters eigen item zijn markering terug. */
+    const open = DtAnalytics.wizardOpen();
+    if (open) { for (const x of ul.querySelectorAll(":scope > li.active")) if (x !== li) { this._was = x.id || this._was || ""; x.classList.remove("active"); } li.classList.add("active"); }
+    else if (li.classList.contains("active")) {
+      li.classList.remove("active");
+      const id = /^#\/aanwezigheid(\/|$)/.test(DT.route.pad()) ? "menu-attendance-tiles" : this._was, terug = id ? [...ul.children].find((x) => x.id === id) : null;
+      if (terug && !ul.querySelector(":scope > li.active")) terug.classList.add("active");
+      this._was = null; DtAnalytics.markeer();
+    }
   },
 });

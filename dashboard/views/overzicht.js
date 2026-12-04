@@ -56,7 +56,7 @@
   }
   function verloop(sec, weken, D) {
     const hok = h("div", {}); sec.append(hok);
-    const teken = () => { hok.replaceChildren(); (zoom ? verloopReden : verloopSoort)(hok, weken, D); kies(hok, teken); };
+    const teken = () => { hok.replaceChildren(); if (zoom) verloopReden(hok, weken, D, zoom); else verloopSoort(hok, weken); kies(hok, teken); };
     teken();
   }
   /* De knoppen boven de grafiek: alle soorten naast elkaar, of één soort uitgesplitst naar reden. */
@@ -69,7 +69,7 @@
       })]);
     hok.querySelector(".legend")?.before(rij);
   }
-  function verloopReden(hok, weken, D) {
+  function verloopReden(hok, weken, D, zoom) {
     const [, , soortNaam] = SOORTEN.find((s) => s[0] === zoom), telt = (w) => w.telt_mee > 0 && !C.klein(w);
     const alle = redenenVan(weken, zoom), top = alle.slice(0, KLEUREN.length), rest = alle.slice(KLEUREN.length);
     const som = C.som(alle, (r) => r.n), lessen = C.som(weken, (w) => w.telt_mee), naam = (r) => r.naam || "Reden niet opgehaald";
@@ -82,7 +82,7 @@
       uitleg: "De redenen zoals ze in Magister zijn geregistreerd, als aandeel van de lessen per week. Klik op een reden om die lijn aan of uit te zetten.",
       kop: (w) => `${w.week} (${C.dagDatum(w.maandag)})`, reeksen });
     const kaart = hok.querySelector(".kaart");
-    if (!alle.length) { kaart.append(h("p", { class: "muted", text: `Geen registraties ${soortNaam.toLowerCase()} in deze periode.` })); return; }
+    if (!alle.length) { kaart.append(h("p", { class: "muted", text: `Geen registraties ${soortNaam.toLowerCase()} in deze periode.` })); return null; }
     const tabel = h("div", { class: "redenen" });
     kaart.append(tabel);
     U.lijst(tabel, [["Reden"], ["Aantal", 1], [`Deel van ${soortNaam.toLowerCase()}`, 1], ["Deel van de lessen", 1]], alle, (tr, r) => {
@@ -93,9 +93,17 @@
     if (zonder) {
       const b = h("button", { type: "button", class: "sub", text: "Redenen ophalen" });
       b.addEventListener("click", () => { b.disabled = true; D.redenenOphalen(); });
-      kaart.append(h("p", { class: "muted" }, [`Van ${zonder.n} registratie${zonder.n === 1 ? "" : "s"} is de reden nog niet opgehaald (lessen die eerder zijn bewaard). De laatste weken vullen zich vanzelf aan; voor de hele periode haal je de klassen van dit niveau één keer opnieuw op. `, b]));
+      kaart.append(h("p", { class: "muted geen-print" }, [`Van ${zonder.n} registratie${zonder.n === 1 ? "" : "s"} is de reden nog niet opgehaald (lessen die eerder zijn bewaard). De laatste weken vullen zich vanzelf aan; voor de hele periode haal je de klassen van dit niveau één keer opnieuw op. `, b]));
     }
+    const eerste = alle.find((r) => r.naam);
+    return eerste ? { naam: eerste.naam, deel: eerste.n / som } : null;
   }
+  /* Voor Analyse maken: de kaart van één soort, met een titel en een kernzin over de grootste reden. */
+  Dash.redenKaart = (hok, soort) => {
+    const weken = Dash.calc.weken(); if (!weken.length) return null;
+    const top = verloopReden(hok, weken, Dash, soort), naam = SOORTEN.find((s) => s[0] === soort)[2].toLowerCase();
+    return { titel: `Redenen: ${naam}`, kern: top && top.naam && top.deel < 0.995 ? `"${top.naam}" is de meest geregistreerde reden van ${naam}: ${pct1(top.deel)} van die registraties.` : "" };
+  };
   function verloopSoort(sec, weken) {
     const telt = (w) => w.telt_mee > 0 && !C.klein(w);
     U.verloop(sec, weken, { id: "overzicht", titel: "Verloop per soort: te laat, ziek en afwezig",

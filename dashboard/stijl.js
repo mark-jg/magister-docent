@@ -96,6 +96,71 @@ dna-button[fill="clear"]:not(:defined) { border-color: transparent; background: 
 .keuze-groep { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .keuze-groep.zoom { display: flex; margin: 2px 0 10px; } .keuze-groep.zoom button.sub { font-size: 13px; padding: 3px 12px; }
 .redenen { margin-top: 10px; }
+/* Analyse maken: de vragen, de dia's en het presenteren. */
+.ad:has(.wz, .wz-balk) > .boven .subs { display: none; }
+/* Bij de vragen staat de stand van het ophalen er alleen zolang er iets wordt opgehaald. */
+.ad:has(.wz) > .boven:not(:has(.draai)) { display: none; }
+.wz { max-width: 760px; margin: 0 auto; width: 100%; display: flex; flex-direction: column; gap: 12px; }
+.wz h3 { margin: 4px 0 0; font-size: 20px; line-height: 26px; }
+.wz-stappen { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 0; font-size: 12px; color: var(--dt-muted); counter-reset: wz; }
+.wz-stappen li { counter-increment: wz; } .wz-stappen li::before { content: counter(wz) ". "; }
+.wz-stappen li.nu { color: var(--dt-fg); font-weight: 600; } .wz-stappen li.af { color: var(--ok); }
+.wz-opties { display: grid; gap: 8px; }
+.wz-opties.twee { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 640px) { .wz-opties.twee { grid-template-columns: minmax(0, 1fr); } }
+.wz-kopje { grid-column: 1 / -1; margin-top: 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--dt-muted); }
+.wz-optie { all: unset; box-sizing: border-box; display: flex; gap: 12px; align-items: flex-start; padding: 10px 14px; border: 1px solid var(--dt-line); border-radius: var(--rl); cursor: pointer; }
+.wz-optie:hover { border-color: var(--dt-muted); } .wz-optie:focus-visible { outline: 2px solid var(--dt-accent); outline-offset: 2px; }
+.wz-optie[aria-checked="true"] { border-color: var(--c0); background: color-mix(in srgb, var(--c0) 8%, transparent); }
+.wz-optie b { display: block; font-size: 15px; } .wz-optie small { display: block; color: var(--dt-muted); font-size: 13px; }
+.wz-vink, .wz-rond { flex: none; width: 18px; height: 18px; margin-top: 2px; border: 2px solid var(--dt-muted); border-radius: 4px; position: relative; } .wz-rond { border-radius: 50%; }
+.wz-optie[aria-checked="true"] .wz-vink, .wz-optie[aria-checked="true"] .wz-rond { border-color: var(--c0); background: var(--c0); }
+.wz-optie[aria-checked="true"] .wz-vink::after { content: ""; position: absolute; left: 4px; top: 0; width: 5px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.wz-optie[aria-checked="true"] .wz-rond::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: #fff; }
+/* Wat bij de eerdere antwoorden niet te kiezen is, blijft staan maar doet niets. */
+.wz-optie.is-uit { opacity: .5; cursor: not-allowed; } .wz-optie.is-uit:hover { border-color: var(--dt-line); }
+.wz-stap { all: unset; cursor: pointer; border-radius: var(--r); } .wz-stap:hover { text-decoration: underline; } .wz-stap:focus-visible { outline: 2px solid var(--dt-accent); outline-offset: 2px; }
+/* Klassen kiezen: per leerjaar een rij knoppen die je aan- en uitzet. */
+.wz-kiesrij { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; } .wz-kiesrij > .muted { margin-right: auto; }
+.wz-opl { display: flex; flex-direction: column; gap: 8px; }
+.wz-jaar { display: grid; grid-template-columns: 10.5rem minmax(0, 1fr); gap: 6px 12px; align-items: start; } .wz-jaar > .wz-chip { justify-self: start; }
+@media (max-width: 640px) { .wz-jaar { grid-template-columns: minmax(0, 1fr); } }
+.wz-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.wz-chip { all: unset; box-sizing: border-box; display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 12px; border: 1px solid var(--dt-line); border-radius: 999px; cursor: pointer; font-size: 14px; line-height: 20px; white-space: nowrap; }
+.wz-chip small { color: var(--dt-muted); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.wz-chip:hover { border-color: var(--dt-muted); } .wz-chip:focus-visible { outline: 2px solid var(--dt-accent); outline-offset: 2px; }
+.wz-chip[aria-checked="true"] { border-color: var(--c0); background: color-mix(in srgb, var(--c0) 12%, transparent); font-weight: 600; }
+.wz-chip[aria-checked="mixed"] { border-color: var(--c0); border-style: dashed; }
+.wz-datums { display: flex; flex-wrap: wrap; gap: 12px; }
+.wz-veld { display: inline-flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--dt-muted); }
+.wz-veld input { font: inherit; font-size: 14px; color: var(--dt-fg); padding: 5px 8px; border: 1px solid var(--dt-line); border-radius: var(--r); background: transparent; color-scheme: light dark; }
+.wz-veld input:focus-visible { outline: 2px solid var(--dt-accent); outline-offset: 1px; }
+.wz-niet { margin: 0; }
+.wz-knoppen { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center; }
+.wz-balk { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
+.wz-balk > div:first-child { min-width: 0; flex: 1 1 320px; } .wz-balk p { margin: 0; }
+/* Waarover de analyse gaat: elk deel is een knop terug naar de vraag erover. */
+.wz-over { display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: center; margin: 4px 0 2px -6px; }
+table.wz-heat td { min-width: 62px; padding: 8px 6px; font-size: 13px; } table.wz-heat th.rh, table.wz-heat td.rh { min-width: 120px; background: var(--kaart); }
+/* In een dia staan geen knoppen die naar een tabblad van Analytics gaan: die pagina is hier niet. */
+.wz-dia .sig-acties, .wz-dia td .tekstknop.geen-print { display: none; }
+.wz-podium { visibility: hidden; height: 0; overflow: hidden; }
+.wz-dias { display: flex; flex-direction: column; gap: 24px; }
+.wz-dia { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.wz-kop { display: flex; gap: 12px; align-items: baseline; } .wz-nr { flex: none; color: var(--dt-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.wz-titel { flex: 1; margin: 0; font-size: 22px; line-height: 28px; font-weight: 600; } .wz-kern { margin: 0; font-size: 16px; line-height: 24px; }
+.wz-titel, .wz-kern { border-radius: var(--r); outline: none; } .wz-titel:hover, .wz-kern:hover { background: color-mix(in srgb, var(--dt-fg) 5%, transparent); }
+.wz-titel:focus, .wz-kern:focus { box-shadow: 0 0 0 2px var(--dt-accent); }
+.wz-kern:empty::before, .wz-titel:empty::before { content: attr(data-leeg); color: var(--dt-muted); }
+.wz-acties { flex: none; display: inline-flex; gap: 2px; align-items: center; }
+/* Presenteren: alleen de gekozen dia, groot en zonder bediening van de pagina. */
+.ad.presenteer { width: min(1500px, calc(100% - 6rem)); min-height: 100vh; padding: 28px 0 72px; justify-content: center; }
+.ad.presenteer > .boven, .ad.presenteer #filters, .ad.presenteer #chips, .ad.presenteer .wz-balk, .ad.presenteer .wz-acties, .ad.presenteer .geen-print, .ad.presenteer .kopieer, .ad.presenteer .wz-dia:not(.nu) { display: none !important; }
+.ad.presenteer .wz-titel { font-size: 34px; line-height: 42px; } .ad.presenteer .wz-kern { font-size: 21px; line-height: 30px; } .ad.presenteer .wz-kern:empty { display: none; }
+.ad.presenteer .wz-nr { display: none; } .ad.presenteer .wz-dia { gap: 14px; }
+.wz-bediening { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 6px; align-items: center; padding: 4px 10px; border: 1px solid var(--dt-line); border-radius: 999px; background: var(--kaart); opacity: .35; transition: opacity .15s; }
+.wz-bediening:hover, .wz-bediening:focus-within { opacity: 1; } .wz-teller { min-width: 52px; text-align: center; font-variant-numeric: tabular-nums; color: var(--dt-muted); }
+:host(:fullscreen) { background: var(--dt-bg, #fff); overflow: auto; }
 .blok > .muted { margin: 2px 0 10px; }
 .blok-lijf { min-width: 0; }
 .blok .grafiek-kop > .muted { font-size: 13px; }
