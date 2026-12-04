@@ -375,6 +375,7 @@ DT.register({
       case "keuze-alles": case "keuze-niets": for (const x of this._pagina.querySelectorAll("input[data-klas]")) x.checked = el.dataset.act === "keuze-alles"; this.keuzeTotaal(); break;
       case "keuze-open": this._tab = "opslag"; this._zoom = null; this.route(); this.teken(DT); this._pagina.scrollTop = 0; break;
       case "tab": this._tab = el.dataset.t; this._zoom = null; this.route(); this.teken(DT); this._pagina.scrollTop = 0; break;
+      case "reden": this._reden = el.dataset.w; this.teken(DT); break;
       case "mut-soort": this._mutSoort = el.dataset.w || null; this._mutAlles = false; this.teken(DT); break;
       case "mut-alles": this._mutAlles = !this._mutAlles; this.teken(DT); break;
       case "stop": this._stopAanw = true; this.status("Stoppen…"); break;
@@ -494,6 +495,55 @@ DT.register({
       if (i % elk === 0) s += `<text class="as" x="${x0 + staaf / 2}" y="${H - 8}" text-anchor="middle">wk ${wk}</text>`;
     });
     return s + `<line class="norm" x1="${L}" x2="${W - 10}" y1="${y(DtAanwezig.NORM)}" y2="${y(DtAanwezig.NORM)}"/><text class="as" x="${W - 12}" y="${y(DtAanwezig.NORM) - 4}" text-anchor="end">norm ${DtAanwezig.NORM}%</text></svg>`;
+  },
+  /* Magisters redenen van één soort per week: gestapelde staven (aandeel van de lessen) met de aantallen in een tabel.
+   * Lessen die zijn bewaard voordat de plugin de reden meenam, staan als "Reden niet opgehaald". */
+  REDEN_KLEUR: ["#2f7ed8", "#f5a524", "#8944ab", "#d12a7c", "#2fa36b", "#e5484d", "#32ade6"],
+  redenen(agg) {
+    const R = OplReken, E = (s) => this.esc(s), SOORTEN = R.CATS.filter(([k]) => k !== "OK");
+    const cat = SOORTEN.some(([k]) => k === this._reden) ? this._reden : "ZK", soort = SOORTEN.find(([k]) => k === cat)[1].toLowerCase();
+    const knoppen = `<div class="dt-opl-filter" role="group" aria-label="Soort registratie"><span class="dt-opl-segs">${SOORTEN.map(([k, naam]) => `<button type="button" class="dt-opl-seg" data-act="reden" data-w="${k}" aria-pressed="${String(k === cat)}">${naam}</button>`).join("")}</span></div>`;
+    const noemer = (c) => (cat === "VR" ? c.lessen : c.telt), tot = new Map();
+    const ws = Object.keys(agg.weken).sort().map((k) => {
+      const c = R.cijfers(agg.weken[k]), r = {}; let bekend = 0;
+      for (const [kk, n] of Object.entries(agg.redenen?.[k] || {})) if (kk.startsWith(cat + "|")) { r[kk.slice(cat.length + 1)] = n; bekend += n; }
+      if (c.cat[cat].n > bekend) r[""] = c.cat[cat].n - bekend;
+      for (const [naam, n] of Object.entries(r)) tot.set(naam, (tot.get(naam) || 0) + n);
+      return { k, c, r };
+    }).filter((w) => noemer(w.c));
+    const alle = [...tot].map(([naam, n]) => ({ naam, n })).sort((a, b) => !a.naam - !b.naam || b.n - a.n || a.naam.localeCompare(b.naam, "nl"));
+    if (!alle.length) return `${knoppen}<p class="dt-opl-zacht">Geen registraties ${E(soort)} in deze periode.</p>`;
+    const bekend = alle.filter((x) => x.naam), top = bekend.slice(0, this.REDEN_KLEUR.length), rest = bekend.slice(this.REDEN_KLEUR.length), zonder = alle.find((x) => !x.naam);
+    const groepen = [...top.map((x, i) => ({ naam: x.naam, kleur: this.REDEN_KLEUR[i], namen: [x.naam], n: x.n })),
+      ...(rest.length ? [{ naam: `Overige redenen (${rest.length})`, kleur: "#7b8ea6", namen: rest.map((x) => x.naam), n: rest.reduce((s, x) => s + x.n, 0) }] : []),
+      ...(zonder ? [{ naam: "Reden niet opgehaald", kleur: "#c3cad5", namen: [""], n: zonder.n }] : [])];
+    const som = alle.reduce((s, x) => s + x.n, 0), lessen = ws.reduce((s, w) => s + noemer(w.c), 0), p1 = (v) => `${(Math.round(v * 10) / 10).toFixed(1).replace(".", ",")}%`;
+    const deel = (w, g) => 100 * g.namen.reduce((s, n) => s + (w.r[n] || 0), 0) / noemer(w.c);
+    const hoogste = Math.max(...ws.map((w) => groepen.reduce((s, g) => s + deel(w, g), 0)), 1), stap = [1, 2, 5, 10, 20, 25, 50].find((x) => hoogste / x <= 5) || 50, max = Math.ceil(hoogste / stap) * stap;
+    const W = 760, H = 190, L = 44, T = 10, B = 24, breed = (W - L - 10) / ws.length, staaf = Math.min(46, breed - 2), y = (p) => T + (H - T - B) * (1 - p / max);
+    let s = `<svg class="dt-opl-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Redenen van ${E(soort)} per week, als aandeel van de lessen">`;
+    for (let v = 0; v <= max; v += stap) s += `<line class="raster" x1="${L}" x2="${W - 10}" y1="${y(v)}" y2="${y(v)}"/><text class="as" x="${L - 6}" y="${y(v) + 3.5}" text-anchor="end">${v}%</text>`;
+    const elk = Math.ceil(34 / breed);
+    ws.forEach((w, i) => {
+      const x0 = L + breed * i + (breed - staaf) / 2, wk = typeof isoWeek === "function" ? isoWeek(R.datum(w.k)).w : "";
+      let onder = 0, staven = "";
+      for (const g of groepen) {
+        const d = deel(w, g); if (!d) continue;
+        const h = Math.max(0, y(onder) - y(onder + d) - 1);
+        if (h > 0) staven += `<rect x="${x0.toFixed(1)}" y="${(y(onder + d) + 0.5).toFixed(1)}" width="${staaf.toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${g.kleur}"/>`;
+        onder += d;
+      }
+      const regels = Object.entries(w.r).sort((a, b) => b[1] - a[1]).map(([naam, n]) => `${naam || "Reden niet opgehaald"}: ${this.getal(n)} (${p1(100 * n / noemer(w.c))})`);
+      const tip = [`Week ${wk} (vanaf ${this.kort(w.k, false)})`, `${this.getal(noemer(w.c))} lessen`, ...(regels.length ? regels : [`Geen registraties ${soort}`])].join("\n");
+      s += `<g class="kolom" data-tip="${E(tip)}"><rect x="${L + breed * i}" y="${T}" width="${breed}" height="${H - T - B}" fill="transparent"/>${staven}</g>`;
+      if (i % elk === 0) s += `<text class="as" x="${x0 + staaf / 2}" y="${H - 8}" text-anchor="middle">wk ${wk}</text>`;
+    });
+    s += `</svg><div class="dt-opl-legenda">${groepen.map((g) => `<span><i style="background:${g.kleur}"></i>${E(g.naam)}</span>`).join("")}</div>`;
+    const kleur = (naam) => (groepen.find((g) => g.namen.includes(naam)) || {}).kleur || "#7b8ea6";
+    s += `<table class="dt-opl-cats dt-opl-redenen"><thead><tr><th>Reden in Magister</th><th class="getal">Aantal</th><th class="getal">Deel van ${E(soort)}</th><th class="getal">Deel van de lessen</th></tr></thead><tbody>
+      ${alle.map((x) => `<tr><td><i style="background:${kleur(x.naam)}"></i>${E(x.naam || "Reden niet opgehaald")}</td><td class="getal">${this.getal(x.n)}</td><td class="getal">${p1(100 * x.n / som)}</td><td class="getal"><b>${p1(100 * x.n / lessen)}</b></td></tr>`).join("")}</tbody></table>`;
+    if (zonder) s += `<p class="dt-opl-zacht">Van ${this.getal(zonder.n)} registratie${zonder.n === 1 ? "" : "s"} is de reden nog niet opgehaald (weken die eerder zijn bewaard). De laatste weken vullen zich bij het bijwerken vanzelf aan; voor het hele schooljaar kies je op het tabblad Opslag "Alles opnieuw ophalen".</p>`;
+    return knoppen + s;
   },
   legendaCats() { return `<div class="dt-opl-legenda">${OplReken.CATS.map(([, naam, kleur]) => `<span><i style="background:${kleur}"></i>${naam}</span>`).join("")}</div>`; },
 
@@ -621,7 +671,8 @@ DT.register({
     h += `<section><h3>Studenten naar aanwezigheid</h3>${R.BANDEN.map((naam, b) => balk(naam, metLes ? 100 * agg.banden[b] / metLes : 0, this.getal(agg.banden[b]), ["#e5484d", "#f5a524", "#9bc53d", "#2fa36b"][b], `${naam}: ${agg.banden[b]} van ${metLes} studenten`)).join("")}
       <p class="dt-opl-zacht"><b class="${agg.onder ? "is-laag" : ""}">${this.getal(agg.onder)}</b> van ${this.getal(metLes)} onder de norm van ${DtAanwezig.NORM}%${agg.zonder ? ` · ${agg.zonder} zonder lessen` : ""}.</p>
       <h3>Per weekdag</h3>${[1, 2, 3, 4, 5, 6, 0].filter((dg) => agg.dagen[dg]).map((dg) => { const cd = R.cijfers(agg.dagen[dg]); return balk(DAG[dg], cd.pct ?? 0, this.pct(cd.pct), "var(--opl-s1)", `${DAG[dg]}: ${this.pct(cd.pct)} aanwezig van ${this.getal(cd.telt)} lessen`); }).join("")}</section>
-      <section class="breed"><h3>Per week</h3>${this.weken(agg)}</section></div>`;
+      <section class="breed"><h3>Per week</h3>${this.weken(agg)}</section>
+      <section class="breed"><h3>Redenen per week</h3>${this.redenen(agg)}</section></div>`;
     return h;
   },
 
@@ -857,6 +908,7 @@ DT.register({
       .dt-opl-detail { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 32px; max-width: 1000px; }
       .dt-opl-detail .breed { grid-column: 1 / -1; min-width: 0; } .dt-opl-detail section { min-width: 0; } .dt-opl-detail h3:not(:first-child) { margin-top: 16px; }
       .dt-opl-cats { width: 100%; border-collapse: collapse; } .dt-opl-cats td { padding: 3px 8px 3px 0; border: 0; font-size: 13px; background: none !important; }
+      .dt-opl-redenen { margin-top: 10px; } .dt-opl-redenen th { text-align: left; font-size: 12px; font-weight: 600; color: var(--opl-zacht); padding: 3px 8px 3px 0; border: 0; background: none !important; } .dt-opl-redenen th.getal { text-align: right; }
       .dt-opl-cats tr.som td { border-top: 1px solid var(--opl-lijn); padding-top: 6px; font-weight: 600; }
       .dt-opl-hbalk { display: grid; grid-template-columns: 92px 1fr 52px; align-items: center; gap: 8px; font-size: 13px; padding: 2px 0; }
       .dt-opl-hbalk i { display: block; height: 10px; border-radius: 4px; background: var(--opl-lijnzacht); overflow: hidden; } .dt-opl-hbalk i b { display: block; height: 100%; border-radius: 4px; }

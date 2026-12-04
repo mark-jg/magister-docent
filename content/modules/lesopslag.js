@@ -36,6 +36,8 @@ const LesOpslag = {
     return (lessen || []).map((l) => {
       const rij = [l.id ?? null, Math.round(l.begin.getTime() / 60000), Math.round((l.einde - l.begin) / 60000), nr(l.vak), nr(l.docent), nr(l.cat), nr(l.regs)], m = l.m;
       if (m) rij.push(nr(m.vakcode), nr(m.vaknaam), nr(m.docent), nr(m.docentnaam), nr(m.lokaal), nr(m.lesuur), nr(m.type), (m.zonderCode ? 1 : 0) | (l.los ? 2 : 0));
+      /* Magisters reden, achteraan (een rij is dan 8 of 16 lang): een oudere versie van de plugin slaat haar over. */
+      if (l.reden) rij.push(nr(l.reden));
       return rij;
     });
   },
@@ -44,6 +46,8 @@ const LesOpslag = {
     return (rijen || []).map(([id, b, duur, v, d, c, r, ...m]) => {
       const l = { id, begin: new Date(b * 60000), einde: new Date((b + duur) * 60000), vak: t(v), docent: t(d), cat: tekst[c] || "OK", extra: 0, regs: t(r) };
       if (m.length >= 8) { l.m = { vakcode: t(m[0]), vaknaam: t(m[1]), docent: t(m[2]), docentnaam: t(m[3]), lokaal: t(m[4]), lesuur: t(m[5]), type: t(m[6]), zonderCode: !!(m[7] & 1) }; l.los = !!(m[7] & 2); }
+      const rd = m.length === 9 ? m[8] : m.length === 1 ? m[0] : null;
+      l.reden = rd == null ? "" : t(rd);
       return l;
     });
   },

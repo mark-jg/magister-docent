@@ -152,3 +152,11 @@ test("gedeelde bron: veel ophalen gaat vlot (twee aanvragen tegelijk) tot Magist
   assert.strictEqual(top, 1);
   DT.druk = 0;
 });
+
+test("Magisters reden: de omschrijving van de registratie die de categorie bepaalt gaat mee met de les", () => {
+  const met = (id, dag, type, ok, omschrijving, code) => { const r = reg(id, dag, 9, type, ok); Object.assign(r.verantwoordingen[0].reden, { omschrijving, code }); return r; };
+  const dubbel = met(3, 18, "teLaat", false, "Te laat", "L"); dubbel.verantwoordingen.push({ reden: { verantwoordingType: "ziek", isGeoorloofd: true, omschrijving: "Ziek", code: "Z" } });
+  const s = vzStats([met(1, 16, "ziek", true, "Dokter / Medisch specialist", "D"), met(2, 17, "absent", false, "", "O"), dubbel, met(4, 19, "teLaat", false, "Verslapen", "V")], [1, 2, 3, 4, 5].map((i) => les(i, 15 + i, 9)), van, tot);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(s.lessen.map((l) => [l.cat, l.reden]))), [["ZK", "Dokter / Medisch specialist"], ["AB_NO", "O"], ["ZK", "Ziek"], ["TL", "Verslapen"], ["OK", ""]],
+    "zonder omschrijving de code; ziek gaat voor te laat; aanwezig heeft geen reden");
+});

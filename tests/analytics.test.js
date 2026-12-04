@@ -221,3 +221,12 @@ test("periode: lesperiodes uit het rooster zijn een keuze, en vergelijken kan me
   A._per = { key: "4w", verg: { key: "eigen", van: "2026-09-01", tot: "2026-09-30" } };
   assert.strictEqual(A.vergelijk(DT, nu).key, "eigen");
 });
+
+test("Opleidingen: het eigen menu-item is los uit te zetten, behalve als Analytics uit staat", () => {
+  const met = (settings, los) => { const o = omgeving({ settings }); return laad("content/modules/analytics.js", { DT: o.DT, document: {}, DT_VARIANT: { opleidingenLos: los } }, ["DtAnalytics"]).uit.DtAnalytics.oplLos(o.DT); };
+  assert.strictEqual(met({}, true), true, "main: eigen menu-item");
+  assert.strictEqual(met({ opleidingen: { menu: false } }, true), false, "uitgezet: Opleidingen blijft een tabblad van Analytics");
+  assert.strictEqual(met({ opleidingen: { menu: false }, analytics: { enabled: false } }, true), true, "zonder Analytics is het menu-item de enige ingang");
+  assert.strictEqual(met({}, false), false);
+  assert.match(lees("options/options.html"), /data-path="opleidingen\.menu"/);
+});

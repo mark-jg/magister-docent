@@ -165,6 +165,18 @@ test("jaaropslag: lessen per student per week, in de volgorde van de categorieë
   assert.deepStrictEqual(kaal(R.klasWeken([[lesOp(9, "OK")], [lesOp(9, "AB_NO")]]).dagen), { "2026-11-09": { 1: [1, 0, 0, 0, 1, 0, 0] } });
 });
 
+test("jaaropslag: Magisters redenen per week gaan mee en tellen op over studenten en klassen", () => {
+  const met = (dag, cat, reden) => ({ ...lesOp(dag, cat), reden });
+  const w = R.studentWeken([met(9, "OK", ""), met(10, "ZK", "Dokter"), met(11, "ZK", "Dokter"), met(12, "ZK", "Ziek"), met(13, "TL", "Verslapen"), met(16, "AB_NO", "")]);
+  assert.deepStrictEqual(kaal(w), { "2026-11-09": [1, 1, 3, 0, 0, 0, 0, { "2|Dokter": 2, "2|Ziek": 1, "1|Verslapen": 1 }], "2026-11-16": [0, 0, 0, 0, 1, 0, 0] }, "een week zonder redenen blijft zeven lang");
+  const opslag = { studenten: { 1: { naam: "A", nu: true, w }, 2: { naam: "B", nu: true, w: R.studentWeken([met(9, "ZK", "Dokter"), met(10, "OK", "")]) } } };
+  const a = R.aggUit(opslag, "2026-11-09", "2026-11-16");
+  assert.deepStrictEqual(kaal(a.per), { OK: 2, TL: 1, ZK: 4, AB_NO: 1 }, "het achtste vak telt niet als categorie");
+  assert.deepStrictEqual(kaal(a.redenen), { "2026-11-09": { "ZK|Dokter": 3, "ZK|Ziek": 1, "TL|Verslapen": 1 } });
+  assert.deepStrictEqual(kaal(R.som([a, a]).redenen["2026-11-09"]), { "ZK|Dokter": 6, "ZK|Ziek": 2, "TL|Verslapen": 2 });
+  assert.deepStrictEqual(kaal(R.voegSamen(opslag, { studenten: { 1: { naam: "A", nu: true, vanaf: "2026-11-16", w: { "2026-11-16": [1, 0, 0, 0, 0, 0, 0] } } } }, "2026-11-16").studenten[1].w["2026-11-09"][7]), { "2|Dokter": 2, "2|Ziek": 1, "1|Verslapen": 1 });
+});
+
 test("jaaropslag bijwerken: alleen de weken vanaf de grens worden vervangen; wie ontbreekt is uit de klas", () => {
   const oud = { studenten: { 1: { naam: "A", nu: true, w: { "2026-11-02": [5, 0, 0, 0, 0, 0, 0], "2026-11-09": [4, 0, 0, 0, 1, 0, 0] } }, 2: { naam: "B", nu: true, w: { "2026-11-02": [5, 0, 0, 0, 0, 0, 0] } } },
     mom: { "2026-11-02": { lessen: 5, grootste: 2 }, "2026-11-09": { lessen: 5, grootste: 1 } }, dagen: {} };
