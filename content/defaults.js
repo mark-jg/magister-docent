@@ -31,7 +31,8 @@ globalThis.DT_DEFAULTS = {
   /* zonderGeoorloofd: ziek en geoorloofd afwezig tellen niet mee in de ranglijst (knop op het leaderboard). */
   leaderboard: { enabled: true, zonderGeoorloofd: false },
   /* Opleidingen: menu-item met inschrijvingen en aanwezigheid per opleiding, leerjaar en klas. */
-  opleidingen: { enabled: true },
+  /* menu: het eigen item in het hoofdmenu, waar Opleidingen dat heeft (DT_VARIANT.opleidingenLos). */
+  opleidingen: { enabled: true, menu: true },
   /* volgorde en verborgen: de namen van de menu-items (hun tekst in kleine letters), gezet met "Menu aanpassen". */
   hoofdmenu: { enabled: true, volgorde: [], verborgen: [] },
   lestools: { enabled: true },

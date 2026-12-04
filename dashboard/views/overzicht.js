@@ -45,7 +45,58 @@
   const SOORTEN = [["te_laat", "te_laat_pct", "Te laat", "var(--c5)"], ["ziek", "ziek_pct", "Ziek", "var(--c1)"], ["ongeoorloofd", "ongeo_pct", "Ongeoorloofd", "var(--bad)"],
     ["geoorloofd", "geo_pct", "Geoorloofd", "var(--c4)"], ["uitgestuurd", "uit_pct", "Uitgestuurd", "var(--c7)"]];
   const pct1 = (v) => (v * 100).toFixed(1).replace(".", ",") + "%";
-  function verloop(sec, weken) {
+  /* Inzoomen op één soort: Magisters eigen redenen (de omschrijving van de code) elk als eigen lijn, met de aantallen
+   * in een tabel eronder. De zeven grootste krijgen een lijn, de rest samen één. */
+  const KLEUREN = ["var(--c1)", "var(--c5)", "var(--c4)", "var(--c7)", "var(--c6)", "var(--bad)", "var(--c0)"];
+  let zoom = "";
+  function redenenVan(weken, soort) {
+    const tot = new Map();
+    for (const w of weken) for (const k in w.redenen || {}) if (k.startsWith(soort + "|")) tot.set(k, (tot.get(k) || 0) + w.redenen[k]);
+    return [...tot].map(([k, n]) => ({ k, n, naam: k.slice(soort.length + 1) })).sort((a, b) => b.n - a.n || a.naam.localeCompare(b.naam, "nl"));
+  }
+  function verloop(sec, weken, D) {
+    const hok = h("div", {}); sec.append(hok);
+    const teken = () => { hok.replaceChildren(); (zoom ? verloopReden : verloopSoort)(hok, weken, D); kies(hok, teken); };
+    teken();
+  }
+  /* De knoppen boven de grafiek: alle soorten naast elkaar, of één soort uitgesplitst naar reden. */
+  function kies(hok, teken) {
+    const rij = h("div", { class: "keuze-groep zoom", role: "group", "aria-label": "Uitsplitsen naar reden" }, [h("span", { class: "muted", text: "Uitsplitsen naar reden:" }),
+      ...[["", "Alle soorten"], ...SOORTEN.map(([id, , naam]) => [id, naam])].map(([id, naam]) => {
+        const b = h("button", { type: "button", class: "sub", "aria-pressed": String(zoom === id), text: naam });
+        b.addEventListener("click", () => { if (zoom !== id) { zoom = id; teken(); } });
+        return b;
+      })]);
+    hok.querySelector(".legend")?.before(rij);
+  }
+  function verloopReden(hok, weken, D) {
+    const [, , soortNaam] = SOORTEN.find((s) => s[0] === zoom), telt = (w) => w.telt_mee > 0 && !C.klein(w);
+    const alle = redenenVan(weken, zoom), top = alle.slice(0, KLEUREN.length), rest = alle.slice(KLEUREN.length);
+    const som = C.som(alle, (r) => r.n), lessen = C.som(weken, (w) => w.telt_mee), naam = (r) => r.naam || "Reden niet opgehaald";
+    const n = (w, ks) => C.som(ks, (k) => (w.redenen && w.redenen[k]) || 0);
+    const reeks = (id, titel, kleur, ks) => ({ id, naam: titel, kleur, waarde: (w) => (telt(w) ? n(w, ks) / w.telt_mee : null), tekst: (w) => `${pct1(n(w, ks) / w.telt_mee)} (${n(w, ks)} van ${w.telt_mee})` });
+    const reeksen = [...top.map((r, i) => reeks(r.k, naam(r), KLEUREN[i], [r.k])), ...(rest.length ? [reeks("rest", `Overige redenen (${rest.length})`, "var(--c3)", rest.map((r) => r.k))] : [])];
+    if (!reeksen.length) reeksen.push(reeks("geen", soortNaam, "var(--c3)", []));
+    U.verloop(hok, weken, { id: "overzicht-" + zoom, titel: `Verloop per reden: ${soortNaam.toLowerCase()}`,
+      label: `Lijngrafiek per week met een lijn per reden van ${soortNaam.toLowerCase()} zoals die in Magister is geregistreerd, als aandeel van de lessen. De aantallen staan in de tabel eronder.`,
+      uitleg: "De redenen zoals ze in Magister zijn geregistreerd, als aandeel van de lessen per week. Klik op een reden om die lijn aan of uit te zetten.",
+      kop: (w) => `${w.week} (${C.dagDatum(w.maandag)})`, reeksen });
+    const kaart = hok.querySelector(".kaart");
+    if (!alle.length) { kaart.append(h("p", { class: "muted", text: `Geen registraties ${soortNaam.toLowerCase()} in deze periode.` })); return; }
+    const tabel = h("div", { class: "redenen" });
+    kaart.append(tabel);
+    U.lijst(tabel, [["Reden"], ["Aantal", 1], [`Deel van ${soortNaam.toLowerCase()}`, 1], ["Deel van de lessen", 1]], alle, (tr, r) => {
+      tr.insertCell().textContent = naam(r); U.num(tr, r.n); U.num(tr, som ? pct1(r.n / som) : ""); U.num(tr, lessen ? pct1(r.n / lessen) : "");
+    });
+    /* Lessen die vóór deze uitbreiding zijn bewaard hebben nog geen reden; de laatste weken vullen zich vanzelf. */
+    const zonder = alle.find((r) => !r.naam);
+    if (zonder) {
+      const b = h("button", { type: "button", class: "sub", text: "Redenen ophalen" });
+      b.addEventListener("click", () => { b.disabled = true; D.redenenOphalen(); });
+      kaart.append(h("p", { class: "muted" }, [`Van ${zonder.n} registratie${zonder.n === 1 ? "" : "s"} is de reden nog niet opgehaald (lessen die eerder zijn bewaard). De laatste weken vullen zich vanzelf aan; voor de hele periode haal je de klassen van dit niveau één keer opnieuw op. `, b]));
+    }
+  }
+  function verloopSoort(sec, weken) {
     const telt = (w) => w.telt_mee > 0 && !C.klein(w);
     U.verloop(sec, weken, { id: "overzicht", titel: "Verloop per soort: te laat, ziek en afwezig",
       label: "Lijngrafiek per week met een lijn voor te laat, ziek, ongeoorloofd afwezig, geoorloofd afwezig en uitgestuurd, als aandeel van de lessen. De cijfers staan ook in de tabel onderaan.",
@@ -82,7 +133,7 @@
     vergelijk(sec, weken, D);
     lijnen(sec, weken, D);
     redenen(sec, weken);
-    verloop(sec, weken);
+    verloop(sec, weken, D);
     const det = h("details", {}, h("summary", { text: "Cijfers per week als tabel" }));
     U.lijst(det, [["Week"], ["Periode"], ["Soort"], ["Aanwezig", 1], ["Te laat", 1], ["Ziek", 1], ["Ongeoorloofd", 1], ["Geoorloofd", 1], ["Uitgestuurd", 1], ["Lesmomenten", 1]], weken, (tr, w) => {
       const kl = C.klein(w);

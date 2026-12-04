@@ -32,6 +32,15 @@ const ctx = laad(["content/modules/aanwezig-kern.js", "content/modules/verzuimin
 const opl = modules.opleidingen;
 const O = ctx.uit.LesOpslag, B = ctx.uit.DtBron, lesreg = modules.lesreg;
 
+test("lessen inpakken en uitpakken: Magisters reden staat achteraan en een rij zonder reden blijft zoals ze was", () => {
+  const m = { vakcode: "ENG", vaknaam: "Engels", docent: "JAN", docentnaam: "J. Jansen", lokaal: "1.01", lesuur: "2", type: "les", zonderCode: false };
+  const les = (dag, cat, reden, metM) => ({ id: dag, begin: new Date(2026, 10, dag, 9), einde: new Date(2026, 10, dag, 9, 50), vak: "Engels", docent: "J. Jansen", cat, regs: "", reden, ...(metM ? { m } : {}) });
+  const tekst = [], rijen = O.pak([les(2, "OK", ""), les(3, "ZK", "Dokter / Medisch specialist"), les(4, "TL", "Verslapen", true), les(5, "OK", "", true)], tekst);
+  assert.deepStrictEqual(kaal(rijen.map((r) => r.length)), [7, 8, 16, 15]);
+  const terug = O.uitpak(JSON.parse(JSON.stringify(rijen)), tekst);
+  assert.deepStrictEqual(terug.map((l) => [l.cat, l.reden, !!l.m]), [["OK", "", false], ["ZK", "Dokter / Medisch specialist", false], ["TL", "Verslapen", true], ["OK", "", true]]);
+});
+
 test("lessen inpakken en uitpakken: gelijke teksten staan één keer in het bestand", () => {
   const les = (dag, vak, cat) => ({ id: dag, begin: new Date(2026, 10, dag, 9), einde: new Date(2026, 10, dag, 9, 50), vak, docent: "J. Jansen", cat, regs: cat === "OK" ? "" : "te laat (ongeoorloofd)" });
   const tekst = [], rijen = O.pak([les(2, "Engels", "OK"), les(3, "Engels", "TL"), les(4, "Rekenen", "OK")], tekst);

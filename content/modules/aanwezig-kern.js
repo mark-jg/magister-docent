@@ -223,7 +223,7 @@ function vzStats(regs, rooster, van, tot) {
     const b = new Date(a.start || a.begin), e = new Date(a.einde || a.eind);
     if (isNaN(b) || isNaN(e) || e > tot || b < van) continue;
     if (!a._metRegistratie && (a.status === 5 || a.isVervallen === true || (metOnderwijstijd && a.onderwijstijd == null))) continue;
-    const l = { id: a.id, begin: b, einde: e, vak: names(a.vakken, ["naam", "omschrijving", "code"]).join(", ") || a.omschrijving || "Onbekend", docent: docentenVan(a), cat: "OK", extra: 0, regs: "" };
+    const l = { id: a.id, begin: b, einde: e, vak: names(a.vakken, ["naam", "omschrijving", "code"]).join(", ") || a.omschrijving || "Onbekend", docent: docentenVan(a), cat: "OK", extra: 0, regs: "", reden: "" };
     lessen.push(l); if (a.id != null) byId.set(String(a.id), l); byStart.set(b.getTime(), l);
   }
   let onbekend = 0;
@@ -232,15 +232,19 @@ function vzStats(regs, rooster, van, tot) {
     const b = new Date(a.begin || a.start || a.startDateTime), e = new Date(a.einde || a.eind || a.endDateTime || b);
     if (isNaN(b) || b > tot || b < van || (!isNaN(e) && e > tot)) continue;
     const raw = it.verantwoordingen || it.registraties || it.registrations || (it.verantwoording ? [it.verantwoording] : []);
-    const rs = raw.map((r) => ({ type: norm(r.reden?.verantwoordingType ?? r.verantwoordingType ?? r.reden?.code ?? r.attendanceTypeCode ?? r.code ?? r.type ?? ""), ok: r.reden?.isGeoorloofd ?? r.isGeoorloofd ?? r.geoorloofd ?? r.approved ?? true }));
+    const rs = raw.map((r) => ({ type: norm(r.reden?.verantwoordingType ?? r.verantwoordingType ?? r.reden?.code ?? r.attendanceTypeCode ?? r.code ?? r.type ?? ""), ok: r.reden?.isGeoorloofd ?? r.isGeoorloofd ?? r.geoorloofd ?? r.approved ?? true,
+      naam: String(r.reden?.omschrijving || r.reden?.code || "").trim() }));
     let l = (a.id != null && byId.get(String(a.id))) || byStart.get(b.getTime());
-    if (!l) { l = { id: a.id, begin: b, einde: e, vak: a.omschrijving || "Onbekend (niet in rooster)", docent: "", cat: "OK", extra: 0, regs: "" }; lessen.push(l); onbekend++; }
+    if (!l) { l = { id: a.id, begin: b, einde: e, vak: a.omschrijving || "Onbekend (niet in rooster)", docent: "", cat: "OK", extra: 0, regs: "", reden: "" }; lessen.push(l); onbekend++; }
     /* Voor de export: alle registraties van de les als tekst, met (on)geoorloofd */
     const NAAM = { AB: "absent", TL: "te laat", ZK: "ziek", UI: "uitgestuurd", VR: "vrijstelling", MV: "materiaal vergeten", HV: "huiswerk vergeten", MK: "mobiel in klas", ON: "onbekend" };
     l.regs = rs.filter((r) => r.type).map((r) => (NAAM[r.type] || r.type.toLowerCase()) + (["AB", "TL", "UI"].includes(r.type) ? (r.ok ? " (geoorloofd)" : " (ongeoorloofd)") : "")).join(", ");
     const abs = rs.find((r) => ABSENT.has(r.type));
     /* Vrijstelling is met toestemming: geen verzuim, en de les valt buiten het percentage. */
     l.cat = abs ? (abs.type === "AB" ? (abs.ok ? "AB_OK" : "AB_NO") : abs.type) : rs.some((r) => r.type === "VR") ? "VR" : (rs.some((r) => r.type === "TL") ? "TL" : "OK");
+    /* Magisters eigen reden (de omschrijving van de code, zoals "Dokter / Medisch specialist") van de registratie die
+     * de categorie bepaalt. Leeg bij aanwezig. */
+    l.reden = ((abs || rs.find((r) => r.type === "VR") || rs.find((r) => r.type === "TL"))?.naam) || "";
   }
   return vzTel(lessen, onbekend);
 }

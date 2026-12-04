@@ -94,6 +94,8 @@ dna-button[fill="clear"]:not(:defined) { border-color: transparent; background: 
 .keuzes:empty { display: none; }
 .keuzes label { font-size: 13px; color: var(--dt-muted); display: flex; gap: 6px; align-items: center; }
 .keuze-groep { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.keuze-groep.zoom { display: flex; margin: 2px 0 10px; } .keuze-groep.zoom button.sub { font-size: 13px; padding: 3px 12px; }
+.redenen { margin-top: 10px; }
 .blok > .muted { margin: 2px 0 10px; }
 .blok-lijf { min-width: 0; }
 .blok .grafiek-kop > .muted { font-size: 13px; }

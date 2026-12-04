@@ -9,7 +9,7 @@
   for (const [id, tab, titel, volgt] of VIEWS) {
     Dash.view({ id, titel, elders: true, eigenFilter: true, zonderKlassen: true, teken(sec) {
       const O = DT.module("opleidingen");
-      if (!O || !DT.actief("opleidingen")) { sec.append(h("p", { class: "melding", text: "Deze weergave hoort bij Opleidingen. Zet Opleidingen aan bij Modules in de zijkolom (Alt+D)." })); return; }
+      if (!O || !DT.actief("opleidingen")) { sec.append(h("p", { class: "melding", text: "Deze weergave hoort bij Opleidingen. Zet Opleidingen aan bij Modules in de zijkolom (Alt+D); het eigen item in het hoofdmenu zet je daar los uit." })); return; }
       sec.append(h("style", { text: O.cssTekst() }), O.inbed(DT, { tab, zoom: volgt ? DtAnalytics.knoopId() : null }));
     } });
   }

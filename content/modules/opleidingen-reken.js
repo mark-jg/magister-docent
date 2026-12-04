@@ -172,7 +172,8 @@ var OplReken = {
   },
 
   /* ---------- aanwezigheid ---------- */
-  leeg() { return { studenten: 0, zonder: 0, fout: 0, onder: 0, per: {}, weken: {}, dagen: {}, actief: {}, banden: [0, 0, 0, 0] }; },
+  /* redenen: per week Magisters redenen per categorie, { maandag: { "ZK|Dokter / Medisch specialist": n } }. */
+  leeg() { return { studenten: 0, zonder: 0, fout: 0, onder: 0, per: {}, weken: {}, dagen: {}, actief: {}, redenen: {}, banden: [0, 0, 0, 0] }; },
   maandag(d) { const m = new Date(d.getFullYear(), d.getMonth(), d.getDate()); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); return this.ymd(m); },
   /* Eén student erbij: zijn lessen ([{ begin: Date, cat }], uit vzStats) of null als het ophalen mislukte. */
   voegStudent(agg, lessen, norm = DtAanwezig.NORM) {
@@ -247,7 +248,12 @@ var OplReken = {
   /* De lessen van één student (uit vzStats) per week. */
   studentWeken(lessen) {
     const w = {};
-    for (const l of lessen || []) (w[this.maandag(l.begin)] ||= [0, 0, 0, 0, 0, 0, 0])[this.catIndex(l.cat)]++;
+    for (const l of lessen || []) {
+      const rij = (w[this.maandag(l.begin)] ||= [0, 0, 0, 0, 0, 0, 0]), i = this.catIndex(l.cat);
+      rij[i]++;
+      /* Magisters reden, als achtste vak van de week: { "2|Dokter / Medisch specialist": n } (categorie|reden). */
+      if (i && l.reden) { const k = `${i}|${l.reden}`; (rij[7] ||= {})[k] = (rij[7][k] || 0) + 1; }
+    }
     return w;
   },
   /* Lesmomenten en weekdagen van een klas uit de lessen van al zijn studenten ([[les, …], …]), vanaf een week. */
@@ -284,7 +290,7 @@ var OplReken = {
   /* De aanwezigheid van een klas over de weken van..tot (maandagen, inclusief), als optelling zoals leeg(). Alleen
    * de studenten die nu in de klas zitten. */
   aggUit(opslag, van, tot, norm = DtAanwezig.NORM) {
-    const agg = this.leeg(), plus = (naar, rij) => { rij.forEach((n, i) => { if (n) naar[this.CATS[i][0]] = (naar[this.CATS[i][0]] || 0) + n; }); };
+    const agg = this.leeg(), plus = (naar, rij) => { for (let i = 0; i < this.CATS.length; i++) if (rij[i]) naar[this.CATS[i][0]] = (naar[this.CATS[i][0]] || 0) + rij[i]; };
     for (const st of Object.values(opslag?.studenten || {})) {
       if (!st.nu) continue;
       agg.studenten++;
@@ -292,6 +298,7 @@ var OplReken = {
       for (const [w, rij] of Object.entries(st.w || {})) {
         if (w < van || w > tot) continue;
         plus(agg.per, rij); plus((agg.weken[w] ||= {}), rij);
+        if (rij[7]) for (const [k, n] of Object.entries(rij[7])) { const s = k.indexOf("|"), kk = `${this.CATS[+k.slice(0, s)]?.[0]}|${k.slice(s + 1)}`; (agg.redenen[w] ||= {})[kk] = (agg.redenen[w][kk] || 0) + n; }
         if (rij.some((n) => n)) agg.actief[w] = (agg.actief[w] || 0) + 1;
         telt += rij[0] + rij[1] + rij[2] + rij[3] + rij[4] + rij[5]; aanwezig += rij[0] + rij[1];
       }
@@ -393,6 +400,7 @@ var OplReken = {
       tel(uit.per, a.per); tel(uit.actief, a.actief);
       for (const [w, p] of Object.entries(a.weken || {})) tel((uit.weken[w] ||= {}), p);
       for (const [d, p] of Object.entries(a.dagen || {})) tel((uit.dagen[d] ||= {}), p);
+      for (const [w, p] of Object.entries(a.redenen || {})) tel((uit.redenen[w] ||= {}), p);
       (a.banden || []).forEach((n, i) => { uit.banden[i] += n || 0; });
     }
     return uit;

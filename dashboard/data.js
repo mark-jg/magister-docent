@@ -123,7 +123,7 @@ var DashData = (() => {
         return { sleutel, id, datum: ymd(begin), week: isoWeek(begin), maandag: ymd(maandag(begin)), dag: DAG[begin.getDay()], begin: tijd(begin), eind: tijd(einde), min: Math.max(0, Math.round((e - b) / 6e4)),
           periode, vakcode, vakbasis: v.vakbasis, vak: v.vak, soort: v.soort, docent: docentnaam || String(docentcode).split("|").join(", "), docentcode, op_afspraak: opAfspraak ? "ja" : "nee" };
       });
-      for (const [si, li, reg] of pk.regs) rijen.push({ sid: sids[si], klas, opleiding, ...les[li], vervallen: reg === "vervallen", reg, ziek_na: false });
+      for (const [si, li, reg, rd] of pk.regs) rijen.push({ sid: sids[si], klas, opleiding, ...les[li], vervallen: reg === "vervallen", reg, reden: rd ? (pk.redenen || [])[rd - 1] || "" : "", ziek_na: false });
       const [jaar] = /\d/.exec(klas) || [""];
       const niet = pk.studenten.filter((s) => statusVan(pk, s.id)).length;
       klassen.push({ klas, opleiding, leerjaar: jaar, studenten: pk.studenten.length, tellen_niet_mee: niet, niet_opgehaald: pk.studenten.filter((s) => !s.totaal).length, opgehaald: pk.opgehaald, van: pk.van, tot_en_met: pk.tot, versie: pk.versie || "", info: pk.info || {} });

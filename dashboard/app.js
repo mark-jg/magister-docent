@@ -344,7 +344,10 @@ var Dash = (() => {
     /* Haalt op wat het gekozen niveau nog mist: klassen die er nog niet zijn, en klassen die vandaag nog niet zijn
      * bijgewerkt. Eén klas tegelijk, uit de gedeelde opslag van Analytics (alleen de laatste weken komen uit
      * Magister). vers: alles van het niveau opnieuw aanvullen (de knop Verversen). */
-    vulAan(vers = false, alles = false) {
+    /* Alles van het niveau helemaal opnieuw ophalen (niet alleen de laatste weken): zo komen Magisters redenen er ook
+     * bij voor lessen die vóór die uitbreiding zijn bewaard. */
+    redenenOphalen() { this.vulAan(true, true, true); },
+    vulAan(vers = false, alles = false, vol = false) {
       const run = this._aanvul = (this._aanvul || 0) + 1;
       this._rij = (this._rij || Promise.resolve()).then(async () => {
         if (run !== this._aanvul || !this.pagina) return;
@@ -364,7 +367,7 @@ var Dash = (() => {
           this.stand(`${klas} ophalen…${deel}`, true);
           try {
             await this.haalKlas(klas, oud ? new Date(oud.van) : new Date(DtAanwezig.schooljaar()), new Date(),
-              (m) => this.stand(`${klas}: ${m.tekst || `${m.i} van ${m.n} studenten`}${deel}`, true), (l) => { this._loopt = l; }, { stil: true, vers });
+              (m) => this.stand(`${klas}: ${m.tekst || `${m.i} van ${m.n} studenten`}${deel}`, true), (l) => { this._loopt = l; }, { stil: true, vers, vol });
           } catch (e) { if (String(e?.message) === "afgebroken") break; this._geen.set(klas, String(e?.message || e)); }
         }
         this._loopt = null; this._bezigKlas = null;
@@ -593,7 +596,7 @@ var Dash = (() => {
       klasSel.focus();
     },
     /* Haalt een klas op en zet hem in het dashboard. lopend: de periode loopt tot nu, dus verversen haalt tot vandaag. */
-    async haalKlas(klas, van, tot, opVoortgang, opStart = null, { stil = false, vers = true } = {}) {
+    async haalKlas(klas, van, tot, opVoortgang, opStart = null, { stil = false, vers = true, vol = false } = {}) {
       const lopend = tot.getTime() >= Date.now() - 36e5;
       /* Het ophalen loopt in dit tabblad, met dezelfde aanroepen als Aanwezigheid naar Excel. Stoppen: de eerstvolgende
        * melding van voortgang breekt het af. Het lopende werk staat ook onderin Magisters hoofdmenu (DT.taak). */
@@ -608,7 +611,7 @@ var Dash = (() => {
           if (gestopt) throw new Error("afgebroken");
           DT.taak("aanwezigdash", { titel: "Analytics", tekst: tekst ? `${klas}: ${tekst}` : `${klas}: ${i} van ${n} leerlingen opgehaald`, deel: n ? i / n : 0, open, stop: l.stop });
           try { opVoortgang && opVoortgang({ i, n, tekst }); } catch {}
-        }, { vers });
+        }, { vers, vol });
       } catch (e) {
         if (gestopt || String(e?.message) === "afgebroken") { DT.taak("aanwezigdash", null); throw new Error("afgebroken"); }
         DT.taak("aanwezigdash", { titel: "Analytics", tekst: `${klas} ophalen lukte niet: ${e?.message || e}`, fout: true, open });

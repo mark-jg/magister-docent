@@ -35,7 +35,7 @@ var DtAnalytics = {
   /* Analytics als geheel (schakelaar "Analytics" bij Modules): het menu-item, de tegel en het dashboard. */
   aan(DT) { return DT.settings?.analytics?.enabled !== false; },
   /* Opleidingen met een eigen item in het hoofdmenu: in de uitgave die dat zo houdt, en altijd als Analytics uit staat. */
-  oplLos(DT) { return !!globalThis.DT_VARIANT?.opleidingenLos || !this.aan(DT); },
+  oplLos(DT) { return !this.aan(DT) || (!!globalThis.DT_VARIANT?.opleidingenLos && DT.settings?.opleidingen?.menu !== false); },
   /* De onderdelen waarvan de module aan staat. Het dashboard is Analytics zelf en valt weg als Analytics uit staat. */
   beschikbaar(DT) { const aan = this.aan(DT); return this.ONDERDELEN.filter((o) => DT.actief(o.module) && (aan || o.id !== "dashboard")); },
   laatst() { try { return localStorage.getItem("dt-an-onderdeel") || ""; } catch { return ""; } },

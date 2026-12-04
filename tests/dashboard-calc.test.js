@@ -240,3 +240,13 @@ test("weken: te laat, geoorloofd en uitgestuurd per week als aandeel van de less
   const sw = C.studentWeken(student(1, (w0, i) => ["te_laat", "geoorloofd", "uitgestuurd", "ziek"][i]));
   assert.deepStrictEqual([sw[0].te_laat, sw[0].geoorloofd, sw[0].uitgestuurd, sw[0].ziek, sw[0].ongeoorloofd], [1, 1, 1, 1, 0]);
 });
+
+test("Magisters redenen: per lesmoment geteld per soort en opgeteld per week", () => {
+  const rs = [], kl = [{ klas: "TST1A", studenten: 6, opleiding: "TST" }];
+  ["Dokter", "Dokter", "Ziek", "", null, null].forEach((reden, i) => rs.push({ ...sr("s" + i, 0, 0, "09:00", "10:30", "ENG", reden == null ? "aanwezig" : "ziek"), reden: reden || "" }));
+  ["Verslapen", null, null, null, null, null].forEach((reden, i) => rs.push({ ...sr("s" + i, 0, 1, "09:00", "10:30", "NED", reden ? "te_laat" : "aanwezig"), reden: reden || "" }));
+  const { lesmomenten } = C.lesmomentenVan(rs, kl), wk = C.weken(lesmomenten, C.leeg());
+  assert.deepStrictEqual({ ...lesmomenten.find((m) => m.vak === "Engels").redenen }, { "ziek|Dokter": 2, "ziek|Ziek": 1, "ziek|": 1 }, "zonder reden (nog niet opgehaald) onder een lege naam");
+  assert.deepStrictEqual({ ...wk[0].redenen }, { "ziek|Dokter": 2, "ziek|Ziek": 1, "ziek|": 1, "te_laat|Verslapen": 1 });
+  assert.strictEqual(wk[0].ziek, 4); assert.strictEqual(wk[0].te_laat, 1);
+});

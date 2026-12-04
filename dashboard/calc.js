@@ -102,8 +102,8 @@ var DashCalc = (() => {
   }
   /* groep: het grootste aantal studenten dat bij één van de lessen meetelde (voor de ondergrens van 5). */
   function tel(rs) {
-    const s = { lesmomenten: rs.length, telt_mee: 0, aanwezig: 0, te_laat: 0, ziek: 0, ongeoorloofd: 0, geoorloofd: 0, uitgestuurd: 0, overig: 0, groep: 0 };
-    for (const r of rs) { s.telt_mee += +r.telt_mee; s.aanwezig += +r.aanwezig; s.te_laat += +r.te_laat || 0; s.ziek += +r.ziek; s.ongeoorloofd += +r.ongeoorloofd; s.geoorloofd += +r.geoorloofd; s.uitgestuurd += +r.uitgestuurd; s.overig += (+r.geoorloofd) + (+r.uitgestuurd); if (+r.telt_mee > s.groep) s.groep = +r.telt_mee; }
+    const s = { lesmomenten: rs.length, telt_mee: 0, aanwezig: 0, te_laat: 0, ziek: 0, ongeoorloofd: 0, geoorloofd: 0, uitgestuurd: 0, overig: 0, groep: 0, redenen: {} };
+    for (const r of rs) { if (r.redenen) for (const k in r.redenen) s.redenen[k] = (s.redenen[k] || 0) + r.redenen[k]; s.telt_mee += +r.telt_mee; s.aanwezig += +r.aanwezig; s.te_laat += +r.te_laat || 0; s.ziek += +r.ziek; s.ongeoorloofd += +r.ongeoorloofd; s.geoorloofd += +r.geoorloofd; s.uitgestuurd += +r.uitgestuurd; s.overig += (+r.geoorloofd) + (+r.uitgestuurd); if (+r.telt_mee > s.groep) s.groep = +r.telt_mee; }
     s.pct = s.telt_mee ? s.aanwezig / s.telt_mee : null;
     return s;
   }
@@ -559,6 +559,8 @@ var DashCalc = (() => {
       if (r.reg === "vrijgesteld") { g.vrijgesteld++; continue; }
       g.telt_mee++;
       if (r.reg === "te_laat") { g.aanwezig++; g.te_laat++; } else if (r.reg === "aanwezig") g.aanwezig++; else if (GEMIST.has(r.reg)) g[r.reg]++;
+      /* Magisters reden per soort ("ziek|Dokter / Medisch specialist"); zonder reden (nog niet opgehaald) "ziek|". */
+      if (r.reg === "te_laat" || GEMIST.has(r.reg)) { const k = r.reg + "|" + (r.reden || ""); (g.redenen ||= {})[k] = (g.redenen[k] || 0) + 1; }
     }
     const alle = [...m.values()];
     for (const g of alle) g.klasles = g.ingeroosterd >= klaslesVanaf(n.get(g.klas)) ? "ja" : "nee";

@@ -152,7 +152,7 @@ var DtLesmomenten = (() => {
       /* De lessen die vzStats telde: precies deze rijen vormen de cijfers op "Per leerling". */
       for (const l of ll.S.lessen || []) {
         const reg = l.cat === "OK" ? (!l.regs ? "Geen registratie" : /^onbekend(, onbekend)*$/.test(l.regs) ? "Onbekend" : "Aanwezig") : (LABEL[l.cat] || "Onbekend");
-        rij(l.id, l.begin, l.einde, l.m || zonderRooster(l), { registratie: reg, los: l.m ? !!l.los : true });
+        rij(l.id, l.begin, l.einde, l.m || zonderRooster(l), { registratie: reg, reden: l.reden || "", los: l.m ? !!l.los : true });
       }
       for (const x of vervallen) rij(x.id, x.begin, x.einde, x.m, { registratie: "", vervallen: true });
     });

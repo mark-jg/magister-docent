@@ -23,19 +23,22 @@ var DtDashPak = (() => {
    *   "Per leerling" (cijfers(S.totaal)) of null als de student niet op te halen was.
    *   lm: het antwoord van DtLesmomenten.bouw. Datums gaan als milliseconden mee (een bericht kent geen Date). */
   function maak({ klas, van, tot, studenten, lm, check, versie = "" }) {
-    const lessen = [], plek = new Map(), regs = [];
+    const lessen = [], plek = new Map(), regs = [], redenen = [], rplek = new Map();
+    /* Magisters reden gaat als nummer mee (1 is de eerste in `redenen`); zonder reden is de rij drie lang. */
+    const rnr = (t) => { if (!rplek.has(t)) { rplek.set(t, redenen.length + 1); redenen.push(t); } return rplek.get(t); };
     for (const r of lm.rijen) {
       let i = plek.get(r.sleutel);
       if (i == null) {
         i = lessen.length; plek.set(r.sleutel, i);
         lessen.push([r.sleutel, r.id ?? "", r.begin.getTime(), r.einde.getTime(), r.periode || "", r.vakcode || "", r.vaknaam || "", r.docent || "", r.docentnaam || "", r.opAfspraak ? 1 : 0]);
       }
-      regs.push([r.ll, i, r.vervallen ? "vervallen" : (REG[r.registratie] || "aanwezig")]);
+      const reg = r.vervallen ? "vervallen" : (REG[r.registratie] || "aanwezig");
+      regs.push(r.reden && reg !== "aanwezig" && reg !== "vervallen" ? [r.ll, i, reg, rnr(r.reden)] : [r.ll, i, reg]);
     }
     return { v: 1, klas, van: van.getTime(), tot: tot.getTime(), opgehaald: Date.now(), versie,
       studenten: studenten.map((s) => ({ id: s.id, naam: s.naam, stam: String(s.stam ?? ""),
         totaal: s.totaal ? { telt: +s.totaal[1] || 0, aanwezig: +s.totaal[2] || 0, gemist: +s.totaal[4] || 0, ziek: +s.totaal[5] || 0, vrij: +s.totaal[9] || 0 } : null })),
-      lessen, regs, check: { ok: check.ok, verschillen: check.verschillen },
+      lessen, regs, redenen, check: { ok: check.ok, verschillen: check.verschillen },
       info: { zonderAanwezig: !!lm.info.zonderAanwezig, geenRegistratie: lm.info.geenRegistratie || 0, nietInRooster: lm.info.nietInRooster || 0, vervallen: lm.info.vervallen || 0 } };
   }
   return { maak, REG };
@@ -123,7 +126,7 @@ DT.register({
    * weken op te halen, en wat Lesregistraties ophaalde is hier meteen te gebruiken. voortgang(i, n, tekst) wordt
    * na elke leerling aangeroepen; gooit die een fout (Annuleren), dan stopt het ophalen en blijft bewaard wat er al
    * was. */
-  async haal(DT, { klas, van, tot }, voortgang, { vers = true } = {}) {
+  async haal(DT, { klas, van, tot }, voortgang, { vers = true, vol = false } = {}) {
     const X = DT.module("aanwezigexport");
     if (!X || typeof DtBron === "undefined" || typeof DtLesmomenten === "undefined") throw new Error("De aanwezigheidsexport is niet geladen; herlaad het Magister-tabblad.");
     const periode = { van: new Date(van), tot: new Date(Math.min(tot, Date.now())) };
@@ -131,7 +134,7 @@ DT.register({
     const r = await DtBron.werkBij(DT, [klas], periode, (i, n, tekst, soort) => {
       if (soort === "wacht") voortgang(i, n, "even wachten, Magister vraagt om rustiger aan te doen…");
       else if (soort === "student" || soort === "klaar") while (gemeld < i) voortgang(++gemeld, n, "");   // twee tegelijk: elke stand één keer
-    }, { vers, kort: !vers });
+    }, { vers, vol, kort: !vers });
     return this.pakket(DT, klas, periode, r.studenten);
   },
   /* Het pakket voor het dashboard uit de studenten van de bron ([{ l, lessen, vervallen, fout }]). Rekent alleen. */
