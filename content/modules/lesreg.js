@@ -92,6 +92,11 @@ DT.register({
     if (!klassen.length) return DT.toast(klasStatus === 200 ? "Geen klassen gevonden in Magister." : `De klassen ophalen lukte niet (Magister antwoordde ${klasStatus || "niet"}).`, "err", 5000);
     let bewaard = []; try { bewaard = JSON.parse(localStorage.getItem("dt-lesreg-klassen") || "[]"); } catch {}
     const gekozen = new Set(bewaard.filter((k) => klassen.some((x) => x.naam === k)));
+    /* Het niveau van Analytics (opleiding, leerjaar of klas) bepaalt de selectie; zonder niveau de vorige keuze. */
+    const bijAlle = [], vanNiveau = (namen) => { if (!namen) return; gekozen.clear(); for (const k of namen) if (klassen.some((x) => x.naam === k)) gekozen.add(k); for (const f of bijAlle) f(); };
+    vanNiveau(await DtAnalytics.klassenVanNiveau(DT));
+    if (run !== this._run) return;
+    DtAnalytics.volg("lesreg", async () => { if (!this._ronde?.bezig && document.getElementById("dt-lrp")) { vanNiveau(await DtAnalytics.klassenVanNiveau(DT)); if (this._data) this._andere?.(); } });
     /* De klassen per opleiding (het begin van de klasnaam, zoals op de pagina Opleidingen): het vakje kiest de hele
      * opleiding, openklappen toont de losse klassen. Met maar één opleiding staan de klassen er gewoon. */
     const groepen = OplReken.groepen(Object.fromEntries(klassen.map((k) => [k.naam, k.aantal ?? null])));
@@ -102,11 +107,12 @@ DT.register({
         const n = g.leden.filter((k) => gekozen.has(k.naam)).length;
         for (const b of knoppen) b.setAttribute("aria-pressed", String(gekozen.has(b.dataset.klas)));
         vak.checked = n === g.leden.length; vak.indeterminate = n > 0 && n < g.leden.length;
-        tel.textContent = vak.indeterminate ? `${n} van ${g.leden.length} klassen` : `${g.leden.length} ${g.leden.length === 1 ? "klas" : "klassen"}${g.studenten ? ` · ${g.studenten}` : ""}`;
+        tel.textContent = vak.indeterminate ? `${n} van ${g.leden.length} klassen gekozen` : `${n ? "✓ " : ""}${g.leden.length} ${g.leden.length === 1 ? "klas" : "klassen"}${g.studenten ? ` · ${g.studenten}` : ""}${n ? " · gekozen" : ""}`;
+        tel.dataset.staat = !n ? "geen" : vak.indeterminate ? "deels" : "alle";   // ook dichtgeklapt te zien (zie de opmaak)
       };
       for (const b of knoppen) b.addEventListener("click", () => { const k = b.dataset.klas; gekozen.has(k) ? gekozen.delete(k) : gekozen.add(k); bij(); });
       vak.addEventListener("change", () => { for (const k of g.leden) vak.checked ? gekozen.add(k.naam) : gekozen.delete(k.naam); bij(); });
-      bij();
+      bij(); bijAlle.push(bij);
       const chips = DT.el("div", { class: "dt-lr-chips" }, knoppen);
       if (groepen.length < 2) return chips;
       return DT.el("details", { class: "dt-lr-groep", ...(vak.indeterminate ? { open: "" } : {}) }, [DT.el("summary", {}, [DT.el("label", {}, [vak, DT.el("b", { text: g.groep })]), tel]), chips]);
@@ -193,7 +199,7 @@ DT.register({
     const echt = DT.deepQuery("att-attendance-dashboard")?.shadowRoot?.querySelector("dna-page-header");
     if (!echt || echt.hasAttribute("invert")) kop.setAttribute("invert", "");
     kop.append(...DtAnalytics.kruimels(DT, "lesreg", weg));
-    const pagina_ = DT.el("section", { id: "dt-lrp", class: "dt-lr", "aria-label": "Analytics: lesregistraties" }, [kop, DtAnalytics.nav(DT, "lesreg"),
+    const pagina_ = DT.el("section", { id: "dt-lrp", class: "dt-lr", "aria-label": "Analytics: lesregistraties" }, [kop, DtAnalytics.nav(DT, "lesreg"), DtAnalytics.balk(DT),
       DT.el("div", { class: "dt-lr-inhoud" }, [
         (kaart = DT.el("dna-card", { class: "dt-lr-kaart" }, [
           DT.el("h2", { text: "Selectie" }),
@@ -545,6 +551,9 @@ DT.register({
       @media (max-width: 560px) { .dt-lr-keuzes > div { grid-template-columns: 1fr; gap: 0; } }
       .dt-lr-groepen { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px 16px; align-items: start; }
       .dt-lr-groep { border: 1px solid var(--lr-lijn); border-radius: var(--lr-r); } .dt-lr-groep[open] { grid-column: 1 / -1; }
+      .dt-lr-groep:has(> summary small[data-staat="alle"]) { border-color: var(--lr-acc); background: color-mix(in srgb, var(--lr-acc) 12%, transparent); }
+      .dt-lr-groep:has(> summary small[data-staat="deels"]) { border-color: var(--lr-acc); }
+      .dt-lr-groep small[data-staat="alle"], .dt-lr-groep small[data-staat="deels"] { color: inherit; font-weight: 600; }
       .dt-lr-groep summary { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: var(--lr-r); cursor: pointer; list-style: none; font-size: 14px; } .dt-lr-groep summary:hover { background: var(--lr-hover); }
       .dt-lr-groep summary::-webkit-details-marker { display: none; } .dt-lr-groep summary:focus-visible { outline: 2px solid var(--lr-acc); outline-offset: 1px; }
       .dt-lr-groep summary::before { content: ""; width: 6px; height: 6px; margin: 0 2px; border: solid var(--lr-zacht); border-width: 0 2px 2px 0; transform: rotate(-45deg); transition: transform .15s; } .dt-lr-groep[open] > summary::before { transform: rotate(45deg); }

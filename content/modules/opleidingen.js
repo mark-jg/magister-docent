@@ -64,6 +64,7 @@ DT.register({
     const tab = r.tab || "overzicht", zoom = r.zoom || null;
     if (this._pagina && tab === (this._tab || "overzicht") && zoom === (this._zoom || null)) return;   // onze eigen stap: er verandert niets
     this._tab = tab; this._zoom = zoom;
+    if (zoom) DtAnalytics.zetNiveau(DT, zoom, "opleidingen");
     if (!this._pagina) this.open(DT, true);
     else { this.teken(DT); this._pagina.scrollTop = 0; }
   },
@@ -78,6 +79,9 @@ DT.register({
   open(DT, vanRoute = false) {
     if (this._pagina) return;
     this.css();
+    /* Het niveau van Analytics is hier de knoop waarop is ingezoomd, en andersom. */
+    if (!vanRoute && !this._zoom) this._zoom = DtAnalytics.niveau() || null;
+    DtAnalytics.volg("opleidingen", (id) => { if (!this._pagina) return; this._zoom = id || null; this.route(); if (this._d) { this.teken(DT); this._pagina.scrollTop = 0; } });
     const view = document.querySelector('ui-view[name="main"]') || document.querySelector(".container > ui-view") || document.querySelector("ui-view");
     const kop = DT.el("dna-page-header", { heading: DtAnalytics.NAAM });
     const echt = DT.deepQuery("dna-page-header");
@@ -89,7 +93,7 @@ DT.register({
     this._statusEl = DT.el("div", { class: "dt-opl-status", role: "status", "aria-live": "polite" });
     this._lijf = DT.el("div", { class: "dt-opl-lijf" });
     this._tip = DT.el("div", { class: "dt-opl-tip", role: "tooltip" });
-    const pagina = this._pagina = DT.el("section", { id: "dt-oplp", class: "dt-opl", "aria-label": "Analytics: opleidingen", tabindex: "-1" }, [kop, DtAnalytics.nav(DT, "opleidingen"), DT.el("div", { class: "dt-opl-inhoud" }, [this._statusEl, this._lijf]), this._tip]);
+    const pagina = this._pagina = DT.el("section", { id: "dt-oplp", class: "dt-opl", "aria-label": "Analytics: opleidingen", tabindex: "-1" }, [kop, DtAnalytics.nav(DT, "opleidingen"), DtAnalytics.balk(DT), DT.el("div", { class: "dt-opl-inhoud" }, [this._statusEl, this._lijf]), this._tip]);
     /* Over het werkvlak van Magister heen (vast, op de maat van Magisters eigen weergave); die weergave zelf wordt
      * onzichtbaar, zodat de ondergrond van het thema zichtbaar blijft. */
     const plaats = () => {
@@ -321,8 +325,8 @@ DT.register({
       case "map-toegang": this.mapToegang(DT); break;
       case "filter": { const o = d?.boom[+el.dataset.s]; if (o) { this._uit.has(o.studie) ? this._uit.delete(o.studie) : this._uit.add(o.studie); this.teken(DT); } break; }
       case "filter-alles": this._uit.clear(); this.teken(DT); break;
-      case "ga": case "zoom": if (knoop) { if (!this._zoom) this._terug = this._pagina.scrollTop; this._zoom = knoop.id; this.route(); this.teken(DT); this._pagina.scrollTop = 0; } break;
-      case "terug": this._zoom = null; this.route(); this.teken(DT); this._pagina.scrollTop = this._terug || 0; break;
+      case "ga": case "zoom": if (knoop) { if (!this._zoom) this._terug = this._pagina.scrollTop; this._zoom = knoop.id; DtAnalytics.zetNiveau(DT, knoop.id, "opleidingen"); this.route(); this.teken(DT); this._pagina.scrollTop = 0; } break;
+      case "terug": this._zoom = null; DtAnalytics.zetNiveau(DT, "", "opleidingen"); this.route(); this.teken(DT); this._pagina.scrollTop = this._terug || 0; break;
       case "keuze-ok": this.keuzeBewaar(DT); break;
       case "keuze-alles": case "keuze-niets": for (const x of this._pagina.querySelectorAll("input[data-klas]")) x.checked = el.dataset.act === "keuze-alles"; this.keuzeTotaal(); break;
       case "keuze-open": this._tab = "opslag"; this._zoom = null; this.route(); this.teken(DT); this._pagina.scrollTop = 0; break;

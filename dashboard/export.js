@@ -16,7 +16,7 @@ var DashExport = (() => {
   const periodeNaam = (v) => (/^P\d$/.test(v) ? "Periode " + v.slice(1) : v);
   const filterTekst = (p) => { const d = ["opleiding", "klas", "periode", "docent", "vak"].filter((k) => p[k]).map((k) => `${k}: ${k === "periode" ? periodeNaam(p[k]) : p[k]}`); return d.length ? d.join("; ") : "geen (alles)"; };
   const datum = (ms) => { const d = new Date(ms), p2 = (n) => String(n).padStart(2, "0"); return `${p2(d.getDate())}-${p2(d.getMonth() + 1)}-${d.getFullYear()}`; };
-  const inKlas = (k, p) => (!p.klas || k.klas === p.klas) && (!p.opleiding || k.opleiding === p.opleiding);
+  const inKlas = (k, p) => (!p.klas || k.klas === p.klas) && (!p.opleiding || k.opleiding === p.opleiding) && (!p.klassen || p.klassen.includes(k.klas));
   /* Een rij met cijfers, of bij een te klein groepje alleen de kop van de rij met de reden. */
   const rij = (x, kop, cijfers) => (C.klein(x) ? [...kop, KLEIN] : [...kop, ...cijfers]);
 
@@ -97,7 +97,7 @@ var DashExport = (() => {
     }
     const les = [[...wieKop, "Klas", "Datum", "Week", "Dag", "Begin", "Eind", "Periode", "Vakcode", "Vak", "Docent", "Op afspraak", "Registratie", "Ziek na eerdere aanwezigheid"]];
     for (const r of D.studentRijen) {
-      if ((p.opleiding && r.opleiding !== p.opleiding) || (p.klas && r.klas !== p.klas) || (p.periode && r.periode !== p.periode) || (p.vak && r.vak !== p.vak) || (p.docent && !String(r.docent).split(", ").includes(p.docent))) continue;
+      if ((p.opleiding && r.opleiding !== p.opleiding) || (p.klas && r.klas !== p.klas) || (p.klassen && !p.klassen.includes(r.klas)) || (p.periode && r.periode !== p.periode) || (p.vak && r.vak !== p.vak) || (p.docent && !String(r.docent).split(", ").includes(p.docent))) continue;
       les.push([...wie(r.sid), r.klas, r.datum, r.week, r.dag, r.begin, r.eind, r.periode, r.vakcode, r.vak, r.docent, r.op_afspraak, REG[r.reg] || r.reg, r.ziek_na ? "ja" : ""]);
     }
     const toel = kopBlad(D, p, "Aanwezigheid per student, met namen: VERTROUWELIJK", [[BEVESTIG]], nu);

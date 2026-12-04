@@ -12,7 +12,8 @@
  * Student-rij: sid, klas, opleiding, sleutel, id, datum, week, maandag, dag, begin, eind, min, periode, vakcode,
  *   vakbasis, vak, soort, docent, docentcode, op_afspraak, vervallen (true | false), reg ('aanwezig' | 'te_laat' |
  *   'ziek' | 'geoorloofd' | 'ongeoorloofd' | 'uitgestuurd' | 'vrijgesteld' | 'vervallen'), ziek_na.
- * Filter p: { opleiding, klas, periode, docent, vak }, elk leeg of één waarde. */
+ * Filter p: { opleiding, klas, periode, docent, vak }, elk leeg of één waarde, en klassen: de klassen van het gekozen
+ * niveau van Analytics (een lijst), of null voor alles. */
 var DashCalc = (() => {
   "use strict";
 
@@ -87,12 +88,13 @@ var DashCalc = (() => {
   }
 
   /* ---------- filter en optellen ---------- */
-  const leeg = (p) => ({ opleiding: (p && p.opleiding) || "", klas: (p && p.klas) || "", periode: (p && p.periode) || "", docent: (p && p.docent) || "", vak: (p && p.vak) || "" });
+  const leeg = (p) => ({ opleiding: (p && p.opleiding) || "", klas: (p && p.klas) || "", periode: (p && p.periode) || "", docent: (p && p.docent) || "", vak: (p && p.vak) || "", klassen: (p && p.klassen) || null });
   function match(r, p, skip) {
     const s = skip || [];
     if (!(r.klasles === "ja" && r.op_afspraak !== "ja")) return false;
     if (p.opleiding && !s.includes("opleiding") && r.opleiding !== p.opleiding) return false;
     if (p.klas && !s.includes("klas") && r.klas !== p.klas) return false;
+    if (p.klassen && !p.klassen.includes(r.klas)) return false;   // het niveau van Analytics
     if (p.periode && !s.includes("periode") && r.periode !== p.periode) return false;
     if (p.docent && !s.includes("docent") && !String(r.docent).split(", ").includes(p.docent)) return false;
     if (p.vak && !s.includes("vak") && r.vak !== p.vak) return false;
@@ -391,14 +393,14 @@ var DashCalc = (() => {
   function studentBasis(studentRijen, p, skip) {
     const s = skip || [];
     return studentRijen.filter((r) => !r.vervallen && r.reg !== "vrijgesteld" && r.reg !== "vervallen" && r.op_afspraak !== "ja"
-      && (!p.opleiding || s.includes("opleiding") || r.opleiding === p.opleiding) && (!p.klas || s.includes("klas") || r.klas === p.klas)
+      && (!p.opleiding || s.includes("opleiding") || r.opleiding === p.opleiding) && (!p.klas || s.includes("klas") || r.klas === p.klas) && (!p.klassen || p.klassen.includes(r.klas))
       && (!p.periode || s.includes("periode") || r.periode === p.periode)
       && (!p.docent || s.includes("docent") || String(r.docent).split(", ").includes(p.docent)) && (!p.vak || s.includes("vak") || r.vak === p.vak));
   }
   /* Alle lessen van studenten die doorgingen (ook op afspraak), alleen gefilterd op opleiding en klas: de basis voor
    * de uren ongeoorloofd verzuim. */
   function studentAlles(studentRijen, p) {
-    return studentRijen.filter((r) => !r.vervallen && r.reg !== "vrijgesteld" && r.reg !== "vervallen" && (!p.opleiding || r.opleiding === p.opleiding) && (!p.klas || r.klas === p.klas));
+    return studentRijen.filter((r) => !r.vervallen && r.reg !== "vrijgesteld" && r.reg !== "vervallen" && (!p.opleiding || r.opleiding === p.opleiding) && (!p.klas || r.klas === p.klas) && (!p.klassen || p.klassen.includes(r.klas)));
   }
 
   /* Ziek gemeld na eerdere aanwezigheid: dezelfde student was die dag in een eerdere les aanwezig of te laat.

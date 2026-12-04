@@ -163,7 +163,9 @@ var Dash = (() => {
       this.wortel = U.schaduw(this._host);
       this.wortel.appendChild(this.geraamte());
       this._panelen[this.actief].append(this._host);
-      this.pagina = h("section", { id: "dt-adp", "aria-label": "Analytics: dashboard" }, [kop, DtAnalytics.nav(DT, "dashboard"), tabs]);
+      this.pagina = h("section", { id: "dt-adp", "aria-label": "Analytics: dashboard" }, [kop, DtAnalytics.nav(DT, "dashboard"), DtAnalytics.balk(DT), tabs]);
+      DtAnalytics.volg("dashboard", () => this.volgNiveau());
+      this.volgNiveau();
       na.after(this.pagina);
       this.componenten();
       /* Grafieken hertekenen als de breedte verandert (venster, zijkolom of hoofdmenu). */
@@ -253,6 +255,13 @@ var Dash = (() => {
       });
     },
 
+    /* Het niveau van Analytics (opleiding, leerjaar of klas): alleen de klassen daarvan tellen mee. */
+    async volgNiveau() {
+      if (!this.pagina) return;
+      const kl = await DtAnalytics.klassenVanNiveau(DT);
+      if (this.pagina && JSON.stringify(kl) !== JSON.stringify(this.p.klassen || null)) this.zet({ klassen: kl });
+    },
+
     /* ---------- filters en tabbladen ---------- */
     zet(patch) {
       const p = { ...this.p, ...patch };
@@ -290,6 +299,7 @@ var Dash = (() => {
         const sel = $("f-" + f);
         let opts = o.filter((x) => x.soort === f);
         if (f === "klas" && p.opleiding) opts = opts.filter((x) => x.opleiding === p.opleiding);
+        if (f === "klas" && p.klassen) opts = opts.filter((x) => p.klassen.includes(x.waarde));
         sel.replaceChildren(new Option(NAMEN[f], ""), ...opts.map((x) => new Option(f === "periode" ? periodeNaam(x.waarde) : x.waarde, x.waarde)));
         sel.value = p[f];
       }

@@ -10,7 +10,8 @@
  * Dit bestand geeft ze één ingang en één gezicht:
  *   - één tegel "Analytics" op Magisters pagina Aanwezigheid en één item in het hoofdmenu;
  *   - dezelfde kop (Analytics) met het kruimelpad Aanwezigheid › Analytics › onderdeel;
- *   - een wisselaar onder de kop waarmee je van het ene onderdeel naar het andere gaat.
+ *   - een wisselaar onder de kop waarmee je van het ene onderdeel naar het andere gaat;
+ *   - één niveau (School › Opleiding › Leerjaar › Klas) dat voor alle onderdelen geldt, in een balk onder de wisselaar.
  * De zijkolom (Acties) en het commandopalet openen Analytics ook via DtAnalytics.open. Het Leaderboard hoort hier
  * niet bij: dat is een hulpmiddel voor in de les. */
 var DtAnalytics = {
@@ -80,6 +81,64 @@ var DtAnalytics = {
     }
     return nav;
   },
+  /* ---------- het niveau: School › Opleiding › Leerjaar › Klas ----------
+   * Eén boom voor alle onderdelen. Het gekozen niveau (het id van een knoop: "o:MI", "o:MI|j:1" of "k:MIP1A"; leeg is
+   * de hele school) geldt voor Dashboard, Lesregistraties en Opleidingen tegelijk en blijft staan als je wisselt.
+   * De indeling in opleiding en leerjaar is die van Opleidingen (uit Magisters studiecodes, bewaard in deze
+   * browser); is die er nog niet, dan het begin van de klasnaam en het eerste cijfer erin. */
+  async boom(DT) {
+    if (this._boom && Date.now() - this._boom.op < 5 * 60e3) return this._boom;
+    const R = OplReken, nu = new Date(), sj = R.sjNaam(nu), sjJaar = R.sjStart(nu).getFullYear();
+    const { klassen } = await DtAanwezig.klassen(DT);
+    let ind = {};
+    try { const k = `dt-opl:${location.host}:indeling2`; ind = ((await chrome.storage.local.get(k))[k] || {})[sj] || {}; } catch {}
+    const boom = R.boom(klassen.map((k) => ({ naam: k.naam, aantal: k.aantal, ...(ind[k.naam] ? R.indeel(ind[k.naam], k.naam, sjJaar) : { studie: R.groep(k.naam), leerjaar: R.leerjaarUitKlas(k.naam) }) })));
+    return (this._boom = { op: Date.now(), boom, knopen: R.plat(boom) });
+  },
+  niveau() { if (this._niveau == null) { try { this._niveau = sessionStorage.getItem("dt-an-niveau") || ""; } catch { this._niveau = ""; } } return this._niveau; },
+  /* Kiest een niveau. De onderdelen die volgen krijgen het te horen, behalve `bron` (het onderdeel dat het zelf
+   * koos, zoals Opleidingen bij een klik op Details). */
+  zetNiveau(DT, id, bron = "") {
+    id = id || "";
+    if (id === this.niveau()) return;
+    this._niveau = id; try { sessionStorage.setItem("dt-an-niveau", id); } catch {}
+    for (const el of document.querySelectorAll(".dt-an-niveau")) this.vulBalk(DT, el);
+    for (const [wie, fn] of Object.entries(this._volgers || {})) if (wie !== bron) { try { fn(id); } catch (e) { console.warn("[Docent Tools] analytics niveau", e); } }
+  },
+  volg(wie, fn) { (this._volgers ||= {})[wie] = fn; },
+  /* De klassen van het gekozen niveau, of null voor de hele school (of een niveau dat niet meer bestaat). */
+  async klassenVanNiveau(DT) {
+    const id = this.niveau(); if (!id) return null;
+    try { return (await this.boom(DT)).knopen.find((k) => k.id === id)?.klassen || null; } catch { return null; }
+  },
+  /* De balk onder de wisselaar: drie keuzelijsten die samen het pad vormen. */
+  balk(DT) {
+    this.css();
+    const el = DT.el("div", { class: "dt-an-niveau", role: "group", "aria-label": "Niveau: opleiding, leerjaar en klas" });
+    this.vulBalk(DT, el);
+    return el;
+  },
+  async vulBalk(DT, el) {
+    let b; try { b = await this.boom(DT); } catch { return; }
+    if (!b.boom.length) return;
+    const k = b.knopen.find((x) => x.id === this.niveau()) || null;
+    const opl = k ? b.boom.find((o) => o.studie === k.studie) : null;
+    const jaar = k && k.soort !== "opleiding" && opl ? opl.kinderen.find((j) => (j.leerjaar || null) === (k.leerjaar || null)) || null : null;
+    const lijst = (titel, alles, knopen, waarde, kies, uit = false) => {
+      const sel = DT.el("select", { class: "dt-an-kies", "aria-label": titel, ...(uit ? { disabled: "" } : {}) },
+        [DT.el("option", { value: "", text: alles }), ...knopen.map((x) => DT.el("option", { value: x.id, text: x.aantal ? `${x.naam} (${x.aantal})` : x.naam }))]);
+      sel.value = waarde; sel.addEventListener("change", () => this.zetNiveau(DT, kies(sel.value)));
+      return sel;
+    };
+    const pijl = () => DT.el("span", { class: "dt-an-pijl", "aria-hidden": "true", text: "›" });
+    const klassen = (jaar || opl) ? (jaar ? jaar.kinderen : opl.kinderen.flatMap((j) => j.kinderen)) : b.knopen.filter((x) => x.soort === "klas");
+    el.replaceChildren(
+      DT.el("span", { class: "dt-an-school", text: "School" }), pijl(),
+      lijst("Opleiding", "Alle opleidingen", b.boom, opl ? opl.id : "", (v) => v),
+      pijl(), lijst("Leerjaar", "Alle leerjaren", opl ? opl.kinderen : [], jaar ? jaar.id : "", (v) => v || opl.id, !opl),
+      pijl(), lijst("Klas", "Alle klassen", klassen, k && k.soort === "klas" ? k.id : "", (v) => v || (jaar || opl)?.id || ""));
+  },
+
   /* Het hoofdmenu: staat een onderdeel open, dan is Analytics het actieve item en niet Magisters eigen item van de
    * pagina eronder (Aanwezigheid). Sluit het onderdeel terwijl Magister op dezelfde pagina blijft, dan krijgt dat
    * item zijn markering terug; wisselt Magister van pagina, dan zet Magister zelf het nieuwe actieve item. */
@@ -106,12 +165,19 @@ var DtAnalytics = {
     document.head.appendChild(DT.el("style", { id: "dt-an-stijl", text: `
       .dt-an-nav { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 2rem 4px; }
       .dt-an-nav[hidden] { display: none; }
+      .dt-an-niveau { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 2rem 4px; font: 14px/20px var(--sl-text-typeset-font-family-body, open-sans), sans-serif; }
+      .dt-an-niveau:empty { display: none; }
+      .dt-an-school { font-weight: 600; }
+      .dt-an-pijl { opacity: .55; }
+      .dt-an-kies { font: inherit; padding: 4px 8px; border-radius: 6px; border: 1px solid color-mix(in srgb, currentColor 28%, transparent); background: transparent; color: inherit; max-width: 16rem; }
+      .dt-an-kies:disabled { opacity: .5; }
+      .dt-an-kies:focus-visible { outline: 2px solid var(--sl-color-border-focused, #1f97f9); outline-offset: 2px; }
       .dt-an-tab { font: 600 14px/20px var(--sl-text-typeset-font-family-body, open-sans), sans-serif; padding: 5px 14px; border-radius: 999px; cursor: pointer;
         border: 1px solid color-mix(in srgb, currentColor 28%, transparent); background: transparent; color: inherit; }
       .dt-an-tab:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
       .dt-an-tab:focus-visible { outline: 2px solid var(--sl-color-border-focused, #1f97f9); outline-offset: 2px; }
       .dt-an-tab[aria-current="page"] { background: var(--sl-color-background-accent-blue-bold, #1f6fd0); border-color: transparent; color: #fff; cursor: default; }
-      @media print { .dt-an-nav { display: none; } }
+      @media print { .dt-an-nav, .dt-an-niveau { display: none; } }
     ` }));
   },
 };
