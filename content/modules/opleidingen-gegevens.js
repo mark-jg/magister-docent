@@ -2,7 +2,9 @@
  * Deel van de module in opleidingen.js: voegt methoden toe.
  *
  * Per klas staat er één opslag voor het hele schooljaar (zie OplReken.voegSamen): per student per week de lessen
- * per categorie, en per week de lesmomenten van de klas. Die blijft bewaard in de extensie (chrome.storage.local)
+ * per categorie, en per week de lesmomenten van de klas. De lessen zelf komen uit de gedeelde bron van Analytics
+ * (DtBron, bron.js); de jaaropslag is wat Opleidingen daaruit afleidt, met erbij wat alleen Opleidingen bijhoudt:
+ * wie er uit de klas is, gasten uit andere klassen en de begindatum van de aanmelding. Die blijft bewaard in de extensie (chrome.storage.local)
  * en wordt bij het openen van de pagina één keer per dag bijgewerkt: alleen de laatste weken worden opnieuw
  * opgehaald (twee weken terug vanaf de vorige keer, omdat registraties achteraf nog wijzigen), de rest blijft staan.
  * De eerste keer wordt het hele schooljaar opgehaald; tot dat klaar is toont de pagina wat er nog in de eerdere
@@ -133,13 +135,13 @@ Object.assign(DT.module("opleidingen"), {
   async bijwerken(DT, klasNamen, { vol = false, auto = false } = {}) {
     const R = OplReken, d = this._d;
     if (!d || this._aanwBezig) return;
-    if (typeof vzStats !== "function") { if (!auto) DT.toast("Zet de module Inzicht verzuim aan: die leest de lessen en registraties.", "err", 6000); return; }
+    if (typeof vzStats !== "function" || typeof DtBron === "undefined") { if (!auto) DT.toast("Zet de module Inzicht verzuim aan: die leest de lessen en registraties.", "err", 6000); return; }
     const werk = klasNamen.filter((k) => vol || this.verouderd(d.jaar[k]));
     if (!werk.length) { if (!auto) DT.toast("Deze klassen zijn vandaag al bijgewerkt.", "info", 3500); return; }
     const sjVan = R.sjStart(), nu = new Date(), pagina = this._pagina, door = () => !this._stopAanw && this._pagina === pagina;
     const naam = (x) => DtAanwezig.naam(x);
     const zoek = async (klas, peil) => (await DtAanwezig.zoekKlas(DT, klas, { api: (u) => this.api(u), peil })).items;
-    const totaal = Math.max(1, werk.reduce((n, k) => n + (d.nu[k] || 0), 0)); let klaar = 0, fouten = 0;
+    const totaal = Math.max(1, werk.reduce((n, k) => n + (d.nu[k] || 0), 0)); let klaar = 0, fouten = 0, geen = 0;
     this._aanwBezig = true; this._stopAanw = false; this.teken(DT);
     const opslag = await this.opslag("jaar");
     try {
@@ -160,22 +162,24 @@ Object.assign(DT.module("opleidingen"), {
         if (!lln) { fouten++; continue; }
         const ids = new Map(lln.map((l) => [String(l.id), { naam: naam(l), nu: true }]));
         const vanaf = oud ? R.maandag(new Date(R.datum(oud.tot).getTime() - 14 * 864e5)) : "";
-        const nieuw = { studenten: {} }, alleLessen = [];
+        const nieuw = { studenten: {} }, alleLessen = [], basis = klaar;
+        /* De lessen komen uit de gedeelde bron van Analytics (DtBron): wat daar al staat, ook door het Dashboard of
+         * Lesregistraties opgehaald, hoeft niet opnieuw. */
+        try {
+          fouten += await this.lessenVanKlas(DT, klas, ids, oud, vanaf, nieuw, alleLessen, { vol, sjVan, nu,
+            voortgang: (i, soort) => {
+              if (!door()) throw new Error("afgebroken");
+              if (soort === "wacht") this.status("Even wachten: Magister vraagt om rustiger aan te doen…");
+              else { klaar = basis + i; this.status(`${wat}: klas ${klas}, student ${klaar} van ongeveer ${totaal}…`, false, klaar / totaal, true); }
+            } });
+          geen += nieuw.geenToegang || 0; fouten -= nieuw.geenToegang || 0; delete nieuw.geenToegang;
+        } catch (e) { if (!door()) break; fouten++; console.warn("[Docent Tools] opleidingen: lessen ophalen", e?.message || e); continue; }
+        klaar = basis + ids.size;
+        /* De begindatum van de aanmelding: één keer per student. */
         await this.parallel([...ids.keys()], async (id) => {
-          if (!door()) return;
-          const info = ids.get(id), bekend = !!oud?.studenten?.[id], begin = bekend ? R.datum(vanaf) : sjVan;   // een nieuwe student: het hele schooljaar
-          const { regs, rooster } = await vzBron.haal(id, begin, nu, { api: (u) => this.api(u), pauze: 120, los: 0, vers: true });
-          if (regs && rooster) {
-            const lessen = vzStats(regs, rooster, begin, nu).lessen;
-            alleLessen.push(lessen);
-            nieuw.studenten[id] = { naam: info.naam, nu: info.nu, w: R.studentWeken(lessen), vanaf: bekend ? vanaf : "" };
-          } else { fouten++; nieuw.studenten[id] = { naam: info.naam, nu: info.nu }; }   // mislukt: wat er stond blijft staan
-          /* De begindatum van de aanmelding: één keer per student. */
-          if (!oud?.studenten?.[id]?.b && door()) {
-            const am = R.aanmeldingOp(DT.lijst(await this.api(`/api/leerlingen/${id}/aanmeldingen`)), d.vandaag), b = String(am?.begin ?? am?.start ?? "").slice(0, 10); await this.wacht(120);
-            if (b) nieuw.studenten[id].b = b;
-          }
-          if (door()) this.status(`${wat}: klas ${klas}, student ${++klaar} van ongeveer ${totaal}…`, false, klaar / totaal, true);
+          if (oud?.studenten?.[id]?.b || !door()) return;
+          const am = R.aanmeldingOp(DT.lijst(await this.api(`/api/leerlingen/${id}/aanmeldingen`)), d.vandaag), b = String(am?.begin ?? am?.start ?? "").slice(0, 10); await this.wacht(120);
+          if (b) nieuw.studenten[id].b = b;
         });
         if (!door()) break;   // een halve klas bewaren we niet
         /* Wie zat er in de lessen zonder nu in de klas te staan? Per week een paar lessen: Magister geeft per les
@@ -210,8 +214,31 @@ Object.assign(DT.module("opleidingen"), {
       this._aanwBezig = false;
       if (this._stopAanw) this._autoUit = true;
       await this.backupSchrijven();
-      if (this._pagina === pagina) { this.status(fouten ? `Bijgewerkt, maar ${fouten} aanvra${fouten === 1 ? "ag" : "gen"} mislukte${fouten === 1 ? "" : "n"}; die gegevens zijn niet vernieuwd.` : "", !!fouten); this.teken(DT); }
+      if (this._pagina === pagina) { this.status([geen ? `Van ${geen} ${geen === 1 ? "student" : "studenten"} heb je in Magister geen toegang tot de registraties; hun aanwezigheid is niet bijgewerkt.` : "",
+        fouten ? `${geen ? "Verder" : "Bijgewerkt, maar"} ${fouten} aanvra${fouten === 1 ? "ag" : "gen"} mislukte${fouten === 1 ? "" : "n"}; die gegevens zijn niet vernieuwd.` : ""].filter(Boolean).join(" "), !!fouten); this.teken(DT); }
     }
+  },
+
+  /* De lessen van de studenten van een klas (ids: id → { naam, nu }) uit de gedeelde bron, in de vorm van de
+   * jaaropslag. Wie al in de jaaropslag staat (oud) krijgt de weken vanaf `vanaf` opnieuw; een nieuwe student het
+   * hele schooljaar. Vult nieuw.studenten, alleLessen en nieuw.geenToegang (studenten die Magister weigert, 403); geeft
+   * het aantal studenten waarvan ophalen mislukte (die van geenToegang inbegrepen).
+   * voortgang(i, soort) mag een fout gooien om te stoppen. */
+  async lessenVanKlas(DT, klas, ids, oud, vanaf, nieuw, alleLessen, { vol = false, sjVan = OplReken.sjStart(), nu = new Date(), voortgang = () => {}, opslag } = {}) {
+    const R = OplReken, grens = vanaf ? R.datum(vanaf) : null;
+    const r = await DtBron.werkBij(DT, [klas], { van: sjVan, tot: nu }, (i, n, tekst, soort) => { if (soort === "student" || soort === "wacht") voortgang(i, soort); },
+      { vol, ...(opslag !== undefined ? { opslag } : {}) });
+    const per = new Map(r.studenten.map((x) => [String(x.l.id), x]));
+    let fouten = r.bron.oud || 0;
+    nieuw.geenToegang = r.bron.geenToegang || 0;   // voor de melding: geen fout maar een recht dat ontbreekt
+    for (const [id, info] of ids) {
+      const x = per.get(id), bekend = !!oud?.studenten?.[id];
+      if (!x || x.fout) { fouten++; nieuw.studenten[id] = { naam: info.naam, nu: info.nu }; continue; }   // mislukt: wat er stond blijft staan
+      const lessen = bekend && grens ? x.lessen.filter((l) => l.begin >= grens) : x.lessen;
+      alleLessen.push(lessen);
+      nieuw.studenten[id] = { naam: info.naam, nu: info.nu, w: R.studentWeken(lessen), vanaf: bekend ? vanaf : "" };
+    }
+    return fouten;
   },
 
   /* ---------- namen van vertrekkers ---------- */

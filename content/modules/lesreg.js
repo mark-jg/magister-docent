@@ -336,7 +336,7 @@ DT.register({
     const tabel = {};
     {
       tabel.student = DT.el("table", { class: "dt-lr-tabel" }, [kop(["Student", "Klas", "Lessen", "Aanwezig", "Te laat", "Gemist", "Ziek", "Absent geoorl.", "Absent ongeoorl.", "Uitgestuurd", "Aanwezig %", "Verdeling"]),
-        DT.el("tbody", {}, studenten.filter((x) => x.g.lessen || x.s.fout).map(({ s, g }) => DT.el("tr", {}, [td(s.l.naam), td(s.l.klas), ...(s.fout ? [td(`niet op te halen (${s.fout})`)] :
+        DT.el("tbody", {}, studenten.filter((x) => x.g.lessen || x.s.fout).map(({ s, g }) => DT.el("tr", {}, [td(s.l.naam), td(s.l.klas), ...(s.fout ? [td(s.fout === 403 ? "geen toegang in Magister" : `niet op te halen (${s.fout})`)] :
           [td(g.telt, "getal"), td(g.aanwezig, "getal"), td(g.teLaat, "getal"), td(g.afwezig, "getal"), td(g.ziek, "getal"), td(g.abOk, "getal"), td(g.abNo, "getal"), td(g.ui, "getal"), pctBalk(g.pct), verdeling(g)])])))]);
     }
     {
@@ -394,10 +394,16 @@ DT.register({
     /* Na een tijd zonder volledige controle: wijzigingen in oudere lessen kunnen gemist zijn. */
     const controleer = DT.el("button", { type: "button", class: "dt-lr-link", text: "Nu volledig controleren" }); controleer.addEventListener("click", () => this._opnieuw?.("vol"));
     const melding = teOud ? DT.el("p", { class: "dt-lr-melding", role: "note" }, [dagen == null ? "Deze lijst is nog niet volledig gecontroleerd. " : `De laatste volledige controle is ${dagen} dagen geleden. Wijzigingen in lessen van langer dan twee weken terug zijn sindsdien niet meegenomen. `, controleer]) : null;
+    /* Studenten zonder gegevens: bovenaan, want de cijfers eronder gaan dan over minder studenten dan de selectie. */
+    const mis = this._data.studenten.filter((x) => x.fout).length, geen = this._data.studenten.filter((x) => x.fout === 403).length, alle = this._data.studenten.length;
+    const zonder = !mis ? null : DT.el("p", { class: "dt-lr-melding", role: "note", text: [
+      geen ? `Van ${geen === alle ? `alle ${alle}` : `${geen} van de ${alle}`} studenten heb je in Magister geen toegang tot de registraties.` : "",
+      mis > geen ? `Van ${mis - geen} ${mis - geen === 1 ? "student" : "studenten"} lukte het ophalen niet; probeer Aanvullen.` : "",
+      mis === alle ? "Er is daardoor niets te tonen." : "Zij tellen niet mee in de cijfers hieronder."].filter(Boolean).join(" ") });
     const keuze = DT.el("dna-card", { class: "dt-lr-kaart dt-lr-keuze" }, [
       kaartkop("Selectie", "", ...(b.bewaard ? [this.knop(DT, "Aanvullen", () => this._opnieuw?.("aanvullen"), false, "klein"), this.knop(DT, "Volledig controleren", () => this._opnieuw?.("vol"), false, "klein")] : [this.knop(DT, "Opnieuw ophalen", () => this._opnieuw?.(""), false, "klein")]),
         this.knop(DT, "Andere selectie", () => this._andere?.(), false, "klein")),
-      melding,
+      zonder, mis === alle ? null : melding,
       DT.el("dl", { class: "dt-lr-keuzes" }, [
         rij("Klassen", d.klasTekst || d.klassen.join(", ")),
         rij("Periode", d.per.key === "eigen" ? d.per.naam : `${d.per.naam} · ${this.datum(d.per.van)} t/m ${this.datum(d.per.tot)}`),

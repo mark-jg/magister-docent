@@ -44,6 +44,7 @@ var DtBron = {
    *   bewaard  "extensie", "map" of null (niets bewaard);   map  de naam van de map met de kopie, of null;
    *   uit / deels / geheel / oud  aantallen studenten: uit de opslag, laatste weken aangevuld, helemaal opgehaald,
    *                               ophalen mislukt en de vorige stand gebruikt;
+   *   mislukt / geenToegang  studenten zonder gegevens, en hoeveel daarvan omdat Magister de registraties weigert (403);
    *   overgenomen  klassen die uit de map naar de extensie zijn overgenomen;   fout / mapFout  wat niet lukte. */
   async werkBij(DT, klassen, per, voortgang, { opslag = this.plek(), map = null, vol = false, vers = false } = {}) {
     const O = LesOpslag, nu = new Date(), peil = O.ymd(nu);
@@ -59,7 +60,7 @@ var DtBron = {
     lln.sort((a, b) => a.klas.localeCompare(b.klas, "nl", { numeric: true }) || a.achternaam.localeCompare(b.achternaam, "nl"));
     const kopie = map ? { naam: "map", lees: (klas) => O.lees(map, klas), schrijf: (klas, st) => O.schrijf(map, klas, st) } : null;
     const hoofd = per.van >= new Date(O.sjJaar(nu), 7, 1) ? (opslag || kopie) : null;   // null: niets bewaren
-    const bron = { bewaard: hoofd ? hoofd.naam : null, map: hoofd && map ? map.name : null, uit: 0, deels: 0, geheel: 0, oud: 0, overgenomen: 0, op: Date.now(), fout: null, mapFout: null };
+    const bron = { bewaard: hoofd ? hoofd.naam : null, map: hoofd && map ? map.name : null, uit: 0, deels: 0, geheel: 0, oud: 0, overgenomen: 0, mislukt: 0, geenToegang: 0, op: Date.now(), fout: null, mapFout: null };
     const bewaard = {}, gewijzigd = new Set();
     if (hoofd) for (const klas of klassen) {
       voortgang(0, 1, `Bewaarde lijst van ${klas} lezen…`, "opslag");
@@ -88,7 +89,7 @@ var DtBron = {
             if (hoofd) { bewaard[l.klas].studenten[id] = { naam: l.naam, van: p.vol ? O.ymd(p.begin) : st.van, tot: O.ymd(nu), op: toen, vol: p.vol ? toen : st.vol || 0, lessen, vervallen }; gewijzigd.add(l.klas); }
             if (p.vol) bron.geheel++; else bron.deels++;
           } else if (dekt) bron.oud++;   // ophalen mislukte: wat er stond blijft staan
-          else { lessen = null; vervallen = []; fout = status.regs !== 200 ? status.regs : status.rooster; }
+          else { lessen = null; vervallen = []; fout = status.regs !== 200 ? status.regs : status.rooster; bron.mislukt++; if (fout === 403) bron.geenToegang++; }
         }
         /* Voor de samenvatting: de oudste aanvulling en de oudste volledige controle van de studenten in de lijst. */
         const rec = hoofd && !fout ? bewaard[l.klas].studenten[id] : null;

@@ -17,10 +17,10 @@ function nepMap(naam = "Gedeeld") {
 
 const api = { urls: [], faal: false };
 const taken = [];
-const { DT, modules } = metRegister({ isTop: true, periodes: () => [], taak: (id, t) => { taken.push(t && { ...t }); }, apiRetry: async (url) => {
+const { DT, modules } = metRegister({ isTop: true, module: (id) => (modules[id] ||= { id }), periodes: () => [], taak: (id, t) => { taken.push(t && { ...t }); }, apiRetry: async (url) => {
   api.urls.push(url);
   if (/\/zoeken\?/.test(url)) return { status: 200, json: { items: [{ id: 1, roepnaam: "Ada", achternaam: "Berg", code: "100" }, { id: 2, roepnaam: "Bo", achternaam: "Dijk", code: "101" }] } };
-  if (api.faal) return { status: 500 };
+  if (api.faal) return { status: api.faal === true ? 500 : /verantwoordingen/.test(url) ? api.faal : 200, json: { items: [] } };
   const [, id] = /leerlingen\/(\d+)\//.exec(url), [, van] = /begin=([\d-]+)/.exec(url), [, tot] = /einde=([\d-]+)/.exec(url);
   if (/verantwoordingen/.test(url)) return { status: 200, json: { items: [] } };
   /* Elke werkdag in het bereik één les om 9 uur. */
@@ -28,7 +28,8 @@ const { DT, modules } = metRegister({ isTop: true, periodes: () => [], taak: (id
   for (let d = new Date(`${van}T09:00:00`); d <= new Date(`${tot}T23:00:00`); d.setDate(d.getDate() + 1)) if (d.getDay() % 6) items.push({ id: `${id}-${d.getTime() / 36e5}`, start: d.toISOString(), einde: new Date(d.getTime() + 36e5).toISOString(), vakken: [{ naam: "Engels" }], onderwijstijd: 1 });
   return { status: 200, json: { items } };
 } });
-const ctx = laad(["content/modules/aanwezig-kern.js", "content/modules/verzuiminzicht.js", "content/modules/aanwezig-lesmomenten.js", "content/modules/lesopslag.js", "content/modules/bron.js", "content/modules/lesreg.js"], { DT, window: {}, document: {}, location: { host: "school.magister.net" } }, ["LesOpslag", "DtBron"]);
+const ctx = laad(["content/modules/aanwezig-kern.js", "content/modules/verzuiminzicht.js", "content/modules/aanwezig-lesmomenten.js", "content/modules/lesopslag.js", "content/modules/bron.js", "content/modules/lesreg.js", "content/modules/opleidingen-reken.js", "content/modules/opleidingen-gegevens.js"], { DT, window: {}, document: {}, location: { host: "school.magister.net" } }, ["LesOpslag", "DtBron", "OplReken"]);
+const opl = modules.opleidingen;
 const O = ctx.uit.LesOpslag, B = ctx.uit.DtBron, lesreg = modules.lesreg;
 
 test("lessen inpakken en uitpakken: gelijke teksten staan één keer in het bestand", () => {
@@ -188,4 +189,36 @@ test("gedeelde bron: een klas die alleen in de map staat wordt één keer overge
   /* Opruimen: alleen wat ruim een jaar niet is bijgewerkt. */
   assert.strictEqual(await BronOpslag.ruimOp(Date.now() + 30 * 864e5), 0);
   assert.strictEqual(await BronOpslag.ruimOp(Date.now() + BronOpslag.OUD + 864e5), 1);
+});
+
+test("Opleidingen leest de lessen uit de gedeelde bron: zelfde weektelling, en een bekende student alleen vanaf de grens", async () => {
+  await BronOpslag.wis();
+  const R = ctx.uit.OplReken, nu = new Date(), sjVan = R.sjStart(nu);
+  if (nu - sjVan < 30 * 864e5) return;   // vlak na de zomer is er te weinig schooljaar om een grens in te leggen
+  const ids = new Map([["1", { naam: "Ada Berg", nu: true }], ["2", { naam: "Bo Dijk", nu: true }]]);
+  /* Eerste keer: het hele schooljaar, voor iedereen. */
+  const eerst = { studenten: {} }, lessen1 = [];
+  assert.strictEqual(await opl.lessenVanKlas(DT, "MIP1A", ids, null, "", eerst, lessen1, { sjVan, nu, opslag: plek() }), 0);
+  const recht = await B.werkBij(DT, ["MIP1A"], { van: sjVan, tot: nu }, () => {}, { opslag: null });   // zonder opslag: rechtstreeks uit Magister
+  assert.deepStrictEqual(kaal(eerst.studenten["1"].w), kaal(R.studentWeken(recht.studenten[0].lessen)));
+  assert.strictEqual(eerst.studenten["1"].vanaf, ""); assert.strictEqual(lessen1.length, 2);
+  /* Daarna: student 1 staat al in de jaaropslag en krijgt alleen de weken vanaf de grens; student 2 is nieuw. */
+  const vanaf = R.maandag(new Date(nu.getTime() - 14 * 864e5)), oud = { studenten: { 1: { naam: "Ada Berg", nu: true, w: eerst.studenten["1"].w } } };
+  const later = { studenten: {} }, lessen2 = [], stappen = [];
+  api.urls.length = 0;
+  assert.strictEqual(await opl.lessenVanKlas(DT, "MIP1A", ids, oud, vanaf, later, lessen2, { sjVan, nu, opslag: plek(), voortgang: (i, soort) => stappen.push(soort) }), 0);
+  assert.strictEqual(api.urls.filter((u) => /afspraken/.test(u)).length, 0, "net bewaard: niets opnieuw opgehaald");
+  assert.ok(Object.keys(later.studenten["1"].w).every((w) => w >= vanaf)); assert.strictEqual(later.studenten["1"].vanaf, vanaf);
+  assert.deepStrictEqual(kaal(later.studenten["2"].w), kaal(eerst.studenten["2"].w)); assert.strictEqual(later.studenten["2"].vanaf, "");
+  assert.deepStrictEqual(kaal(R.voegSamen(oud, later, vanaf).studenten["1"].w), kaal(eerst.studenten["1"].w), "samengevoegd is het weer het hele jaar");
+  assert.ok(stappen.includes("student"));
+  /* Magister weigert: de student blijft staan zonder nieuwe weken en telt als mislukt. */
+  await BronOpslag.wis(); api.faal = true;
+  const mis = { studenten: {} };
+  try { assert.strictEqual(await opl.lessenVanKlas(DT, "MIP1A", ids, oud, vanaf, mis, [], { sjVan, nu, opslag: plek() }), 2); } finally { api.faal = false; }
+  assert.deepStrictEqual(kaal(mis.studenten["1"]), { naam: "Ada Berg", nu: true }); assert.strictEqual(mis.geenToegang, 0, "een storing (500) is geen ontbrekend recht");
+  /* Magister weigert de registraties (403): dat telt apart, als geen toegang. */
+  api.faal = 403;
+  try { const r = await B.werkBij(DT, ["MIP1A"], { van: sjVan, tot: nu }, () => {}, { opslag: plek() }); assert.strictEqual(r.bron.geenToegang, 2); assert.strictEqual(r.bron.mislukt, 2); assert.strictEqual(r.studenten[0].fout, 403); } finally { api.faal = false; }
+  assert.strictEqual((await BronOpslag.lijst(HOST)).length, 0, "er is niets leegs bewaard");
 });
