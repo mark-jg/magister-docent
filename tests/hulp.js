@@ -26,7 +26,7 @@ function laad(bestanden, omgeving = {}, uit = []) {
 /* Vangt DT.register op, voor een module die los wordt getest. */
 function metRegister(extra = {}) {
   const modules = {};
-  return { modules, DT: Object.assign({ register: (m) => { modules[m.id] = m; }, el: () => ({}), settings: {} }, extra) };
+  return { modules, DT: Object.assign({ register: (m) => { modules[m.id] = m; }, el: () => ({}), settings: {}, lib: async () => true }, extra) };   // lib: de tests laden de bibliotheken zelf
 }
 
 const tik = (ms = 20) => new Promise((r) => setTimeout(r, ms));

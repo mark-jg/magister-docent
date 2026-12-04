@@ -1,11 +1,10 @@
-/* Aanwezigheidsdashboard: de kant van Magister.
+/* Analytics › Dashboard (het aanwezigheidsdashboard): de kant van Magister.
  *
  * Het dashboard is een subpagina van Aanwezigheid, binnen Magister zelf (zoals Lesregistraties en de Te laat-balie):
  * Magisters tegels maken plaats voor de pagina, met Magisters eigen kop, kruimelpad en tabbladen. De pagina en het
  * gekozen tabblad staan in het adres (#/aanwezigheid?dt=aanwezigdash&dt.tab=…), dus Terug en Vooruit in de browser
  * werken, en na herladen staat het dashboard er weer. Dit bestand doet drie dingen:
- *   1. De ingangen: een item onder Aanwezigheid in het hoofdmenu en een tegel op de pagina Aanwezigheid (en via
- *      kolom.js en navigation.js de zijkolom en het commandopalet).
+ *   1. De ingangen staan in analytics.js (tegel, hoofdmenu, zijkolom en commandopalet): die roepen open() aan.
  *   2. Openen en sluiten van de pagina; de pagina zelf staat in dashboard/app.js (Dash).
  *   3. Het ophalen: de klassen en de gegevens van één klas, met dezelfde aanroepen als de aanwezigheidsexport en de
  *      Bespreeklijst (leerlingen zoeken, per leerling registraties en rooster via vzBron, tellen met vzStats, rijen
@@ -43,10 +42,6 @@ var DtDashPak = (() => {
 
 DT.register({
   id: "aanwezigdash",
-  /* Lijngrafiek met punten, 24 bij 24 (hoofdmenu) en in Magisters tweekleurige stijl (tegel). */
-  ICOON: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 4v16h16M8 15l3.5-4 3 2.5L19 8"/></svg>`,
-  TEGEL: `<path fill="var(--sl-icon-fill-accent)" d="M64 64h384v384H64z"></path><path fill="var(--sl-icon-fill-default)" d="M48 48h32v384h384v32H48zM150 370l-28-22 92-118 76 60 94-132 30 22-116 162-78-62z"></path>`,
-
   OP_AANWEZIGHEID: /^#\/aanwezigheid\/?$/,
   init(DT) {
     if (!DT.isTop) return;
@@ -64,8 +59,6 @@ DT.register({
   destroy() {
     this._stop && this._stop(); window.removeEventListener("hashchange", this._hash); this._routeStop && this._routeStop();
     this.sluit();
-    document.querySelectorAll("#dt-menu-aanwezigdash").forEach((x) => x.remove());
-    try { DT.deepQueryAll("#dt-ad-tegel").forEach((el) => el.remove()); } catch {}
   },
 
   /* Opent het dashboard. Vanaf een andere pagina (hoofdmenu, zijkolom, commandopalet): eerst naar Aanwezigheid, en
@@ -78,19 +71,25 @@ DT.register({
       if (!this.OP_AANWEZIGHEID.test(DT.route.pad())) location.hash = "#/aanwezigheid";
       return;
     }
-    if (typeof Dash === "undefined") return DT.toast("Het Aanwezigheidsdashboard is niet geladen; herlaad dit tabblad.", "err", 6000);
+    if (typeof Dash === "undefined") return DT.toast("Het dashboard van Analytics is niet geladen; herlaad dit tabblad.", "err", 6000);
     this._bezig = true;
+    const run = this._run = (this._run || 0) + 1;
     try {
+      /* De grafieken laden pas als het dashboard opent. Lukt dat niet, dan probeert mount() het niet meteen opnieuw;
+       * is de pagina intussen gesloten (een ander onderdeel van Analytics, Terug), dan opent ze niet alsnog. */
+      if (!(await DT.lib("d3"))) { this._nietVoor = Date.now() + 15000; return; }
+      if (run !== this._run) return;
       tiles.parentElement?.classList.add("dt-ad-open");
       this._pagina = await Dash.open(tiles, { tab: DT.route.nu("aanwezigdash")?.tab || "", opSluit: () => this.sluit() });
     } catch (e) {
       console.error("[Docent Tools] aanwezigheidsdashboard", e);
       this.sluit(true);
-      DT.toast(`Het Aanwezigheidsdashboard openen lukte niet: ${e?.message || e}`, "err", 6000);
+      DT.toast(`Het dashboard van Analytics openen lukte niet: ${e?.message || e}`, "err", 6000);
     } finally { this._bezig = false; }
   },
   /* stil: niets aan de geschiedenis doen (de pagina verdween of het adres wisselde). */
   sluit(stil = false) {
+    this._run = (this._run || 0) + 1;
     if (!stil && this._pagina && DT.route.nu("aanwezigdash")) DT.route.zet(null);
     if (typeof Dash !== "undefined") Dash.sluit();
     this._pagina = null;
@@ -98,55 +97,24 @@ DT.register({
   },
 
   mount(DT) {
-    this.menu(DT);
     const tiles = document.querySelector("mg-att-tiles"), opPlek = this.OP_AANWEZIGHEID.test(DT.route.pad()) && !!tiles;
-    if (this._pagina && (!this._pagina.isConnected || !tiles)) this.sluit(true);
+    /* Ook als het adres stil is aangepast en niet meer naar deze pagina wijst. */
+    if (this._pagina && (!this._pagina.isConnected || !tiles || !DT.route.nu("aanwezigdash"))) this.sluit(true);
     /* Na Terug, Vooruit of herladen: het adres zegt dat het dashboard open staat. */
-    if (!this._pagina && !this._bezig && DT.route.nu("aanwezigdash") && opPlek) this.open(DT);
+    if (!this._pagina && !this._bezig && Date.now() > (this._nietVoor || 0) && DT.route.nu("aanwezigdash") && opPlek) this.open(DT);
     let wil = false; try { wil = sessionStorage.getItem("dt-ad-open") === "1"; } catch {}
     if (wil && opPlek && !this._pagina) { try { sessionStorage.removeItem("dt-ad-open"); } catch {} this.open(DT); }
-    const wrap = DT.deepQuery("att-attendance-dashboard")?.shadowRoot?.querySelector(".wrapper");
-    DT.navTegel(wrap, { id: "dt-ad-tegel", titel: "Aanwezigheidsdashboard", tekst: "Klassen, vakken, docenten en studenten in één overzicht", icoon: this.TEGEL, open: () => this.open(DT) });
   },
 
-  /* Het menu-item. Heeft Aanwezigheid in het hoofdmenu een eigen lijst met onderdelen, dan komt het daarin (een kopie
-   * van een bestaand onderdeel, zodat de opmaak klopt). Anders komt het als eigen item direct onder Aanwezigheid. */
-  menu(DT) {
-    const ul = document.querySelector("ul.main-menu");
-    if (!ul || ul.querySelector("#dt-menu-aanwezigdash")) return;
-    const tekst = (li) => { const a = [...li.children].find((c) => c.localName === "a"); return a ? (a.querySelector("span.caption") || a).textContent.replace(/\s+/g, " ").trim() : ""; };
-    const hoofd = [...ul.querySelectorAll(":scope > li")].find((li) => /^aanwezigheid$/i.test(tekst(li)));
-    const sub = hoofd && hoofd.querySelector(":scope > ul, :scope > div > ul");
-    const bron = sub && [...sub.querySelectorAll(":scope > li")].filter((li) => [...li.children].some((c) => c.localName === "a")).pop();
-    if (bron) {
-      const li = bron.cloneNode(true);
-      for (const n of [li, ...li.querySelectorAll("*")]) for (const a of [...n.attributes]) if (/^(id|ng-|data-ng-|ui-|data-ui-|target|title|aria-current)/.test(a.name)) n.removeAttribute(a.name);
-      li.id = "dt-menu-aanwezigdash"; li.classList.remove("active", "selected");
-      const a = [...li.children].find((c) => c.localName === "a");
-      a.setAttribute("href", "#/aanwezigheid"); a.setAttribute("title", "Aanwezigheidsdashboard (Docent Tools)"); a.classList.remove("active", "selected");
-      const kop = a.querySelector("span.caption") || [...a.children].find((c) => c.localName === "span");
-      if (kop) kop.textContent = "Aanwezigheidsdashboard"; else a.textContent = "Aanwezigheidsdashboard";
-      a.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); this.open(DT); }, true);
-      sub.append(li);
-      return;
-    }
-    const li = DT.menuItem({ id: "dt-menu-aanwezigdash", titel: "Aanwezigheidsdashboard", tip: "Aanwezigheidsdashboard (Docent Tools)", icoon: this.ICOON, href: "#/aanwezigheid", klik: () => this.open(DT) });
-    if (li && hoofd && hoofd.nextElementSibling !== li) hoofd.after(li);
-  },
 
   /* ---------- ophalen voor het dashboard ---------- */
-  ymd(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; },
+
 
   /* De klassen die je in Magister kunt zien (de lijst van het leerlingenoverzicht), en je eigen periodes. */
   async klassen(DT) {
-    const peil = this.ymd(new Date());
-    let r = await DT.api(`/api/leerlingen/zoeken/filters?q=**&peildatum=${peil}`, { full: true, timeout: 12000 });
-    let klassen = r.status === 200 ? (r.json?.klassen || []) : [];
-    if (!klassen.length) { r = await DT.api(`/api/leerlingen/zoeken/filters?q=**&rol=Docent&peildatum=${peil}`, { full: true, timeout: 12000 }); klassen = r.status === 200 ? (r.json?.klassen || []) : []; }
-    if (!klassen.length) throw new Error(r.status === 200 ? "Geen klassen gevonden in Magister." : `De klassen ophalen lukte niet (Magister antwoordde ${r.status || "niet"}). Log opnieuw in bij Magister en probeer het nog eens.`);
-    klassen.sort((a, b) => String(a.naam).localeCompare(String(b.naam), "nl", { numeric: true }));
-    const nu = new Date(), sj = new Date(nu.getFullYear() - (nu.getMonth() < 7 ? 1 : 0), 7, 1);
-    return { klassen: klassen.map((k) => ({ naam: String(k.naam), aantal: k.aantal || 0 })), schooljaar: sj.getTime(),
+    const { klassen, status } = await DtAanwezig.klassen(DT);
+    if (!klassen.length) throw new Error(status === 200 ? "Geen klassen gevonden in Magister." : `De klassen ophalen lukte niet (Magister antwoordde ${status || "niet"}). Log opnieuw in bij Magister en probeer het nog eens.`);
+    return { klassen, schooljaar: DtAanwezig.schooljaar().getTime(),
       periodes: (DT.periodes?.() || []).map((p) => ({ id: p.id, naam: p.naam, begin: p.begin.getTime(), einde: p.einde.getTime() })) };
   },
 
@@ -156,28 +124,22 @@ DT.register({
     const X = DT.module("aanwezigexport");
     if (!X || typeof vzBron === "undefined" || typeof DtLesmomenten === "undefined") throw new Error("De aanwezigheidsexport is niet geladen; herlaad het Magister-tabblad.");
     const periode = { van: new Date(van), tot: new Date(Math.min(tot, Date.now())) };
-    const peil = this.ymd(new Date());
     let i = 0, n = 0;
     const api = (url) => DT.apiRetry(url, { opWachten: () => voortgang(i, n, "even wachten, Magister vraagt om rustiger aan te doen…") });
-    const z = await api(`/api/leerlingen/zoeken?q=**&top=300&skip=0&peildatum=${peil}&klassen=${encodeURIComponent(klas)}&velden=stamnummer&velden=naam`);
-    const items = DT.lijst(z);
-    if (!items) throw new Error(`De leerlingen van ${klas} ophalen lukte niet (Magister antwoordde ${z?.status || "niet"}).`);
-    const lln = items.map((x) => ({ id: x.id, naam: X.naam(x), achternaam: x.achternaam || "", stam: String(x.code ?? x.stamnummer ?? ""), klas }))
+    const { items, status } = await DtAanwezig.zoekKlas(DT, klas, { api });
+    if (!items) throw new Error(`De leerlingen van ${klas} ophalen lukte niet (Magister antwoordde ${status || "niet"}).`);
+    const lln = items.map((x) => DtAanwezig.leerling(x, klas))
       .filter((x) => x.id != null).sort((a, b) => a.achternaam.localeCompare(b.achternaam, "nl") || a.naam.localeCompare(b.naam, "nl"));
     if (!lln.length) throw new Error(`Geen leerlingen gevonden in ${klas}.`);
     n = lln.length; voortgang(0, n, "");
     /* Zoals de klas-export: twee tegelijk, met een korte pauze, en de periode altijd vers. */
-    const uit = [], werk = lln.slice();
-    const doe = async () => {
-      while (werk.length) {
-        const l = werk.shift();
-        const b = await vzBron.haal(l.id, periode.van, periode.tot, { api, pauze: 150, vers: true });
-        const S = b.regs && b.rooster ? vzStats(b.regs, b.rooster, periode.van, periode.tot) : null;
-        uit.push({ l, S, rooster: b.rooster });
-        i++; voortgang(i, n, "");
-      }
-    };
-    await Promise.all([doe(), doe()]);
+    const uit = [];
+    await DtAanwezig.samen(lln, async (l) => {
+      const b = await vzBron.haal(l.id, periode.van, periode.tot, { api, pauze: 150, vers: true });
+      const S = b.regs && b.rooster ? vzStats(b.regs, b.rooster, periode.van, periode.tot) : null;
+      uit.push({ l, S, rooster: b.rooster });
+      i++; voortgang(i, n, "");
+    });
     uit.sort((a, b) => lln.indexOf(a.l) - lln.indexOf(b.l));
     const leerlingen = uit.map(({ l, S, rooster }) => ({ naam: l.naam, stam: l.stam, klas, S, rooster }));
     const lm = DtLesmomenten.bouw(leerlingen, { van: periode.van, tot: periode.tot, patronen: X.instellingen(DT).opAfspraak, periodes: DT.periodes?.() || [] });

@@ -46,10 +46,10 @@ jobs:
           sha256sum "magister-docent-tools-${GITHUB_REF_NAME}.zip" > "magister-docent-tools-${GITHUB_REF_NAME}.zip.sha256"
           ls -l
 
-      - name: Release-notities uit README halen
+      - name: Release-notities uit CHANGELOG.md halen
         run: |
           TAG="${GITHUB_REF_NAME#v}"
-          LINE="$(grep -m1 -E "^- ${TAG//./\\.}:" README.md | sed -E 's/^- [^:]+: *//' || true)"
+          LINE="$(grep -m1 -E "^- ${TAG//./\\.}:" CHANGELOG.md | sed -E 's/^- [^:]+: *//' || true)"
           {
             echo "${LINE:-Versie $TAG.}"
             echo

@@ -19,7 +19,7 @@ DT.register({
 
   start(DT) {
     if (this._active) return;
-    if (!DT.settings.developer?.enabled) { DT.toast?.("De Inspector staat onder Instellingen > Ontwikkelaar; zet die eerst aan.", "info"); return; }
+    if (!DT.settings.developer?.enabled) { DT.toast?.("De Inspector hoort bij Ontwikkelaar. Zet dat eerst aan in de zijkolom (Meer › Ontwikkelaar).", "info", 4500); return; }
     this._active = true;
     this._bar = DT.el("div", { id: "dt-inspect-bar" }, [
       DT.el("span", { text: "Inspector:" }),

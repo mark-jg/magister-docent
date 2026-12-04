@@ -130,8 +130,8 @@ Object.assign(DtCb, {
     this.volgPeriodes();
     if (!K.UI.periodeId || !K.periodeById(K.UI.periodeId)) K.UI.periodeId = (K.periodeVanDatum(K.vandaag()) || K.huidigePeriode()).id;
   },
-  /* De periodes van de plugin (zijpaneel › Periodes) zijn leidend, zodra daar periodes staan. Maar alleen wie zijn
-   * periodes in het zijpaneel wíjzigt, past het gedeelde bestand aan: deze browser onthoudt welke periodes hij al
+  /* De periodes van de plugin (zijkolom › Periodes) zijn leidend, zodra daar periodes staan. Maar alleen wie zijn
+   * periodes in de zijkolom wíjzigt, past het gedeelde bestand aan: deze browser onthoudt welke periodes hij al
    * heeft doorgevoerd. Wijkt het bestand daarna af, dan heeft een collega ze aangepast en volgt de balie het
    * bestand. Zonder dat geheugen zouden twee collega's met verschillende periodes elkaars periodes bij elk bezoek
    * terugdraaien (en zouden afgehandelde signalen terugkomen). Een periode houdt
@@ -160,7 +160,7 @@ Object.assign(DtCb, {
       if (gezien === null) onthoud();
       if (!this._perAnders) {
         this._perAnders = true;
-        setTimeout(() => this.melding("De periodes van de balie komen uit het gedeelde bestand en wijken af van jouw periodes in het zijpaneel. Pas je periodes in het zijpaneel aan om ze voor iedereen te wijzigen.", "info", 9000), 800);
+        setTimeout(() => this.melding("De periodes van de balie komen uit het gedeelde bestand en wijken af van jouw periodes in de zijkolom (Meer › Periodes). Pas ze daar aan om ze voor iedereen te wijzigen.", "info", 9000), 800);
       }
       return false;
     }

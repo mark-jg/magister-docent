@@ -1,7 +1,9 @@
 /* Leaderboard: wie was in een week het meest aanwezig in een klas.
  *
- * Tegel "Leaderboard" op Aanwezigheid (naast Meldingen, Registraties, ...). Die opent een eigen
- * pagina op dezelfde plek: klas kiezen, week kiezen, podium met de top 3 en de hele klas op volgorde.
+ * Een hulpmiddel voor in de les (voor de klas, op het digibord), geen onderdeel van Analytics. Je opent het met de
+ * tegel "Leaderboard" op het tabblad Hulpmiddelen van een les (naast Stille safari en het Kaartenpakje), met de
+ * tegel op Aanwezigheid of via het commandopalet. Het is een eigen pagina op de plek van Magisters tegels op
+ * Aanwezigheid: klas kiezen, week kiezen, podium met de top 3 en de hele klas op volgorde.
  *
  * Klassen: dezelfde lijst als het filter "Klassen" in het leerlingenoverzicht
  * (/api/leerlingen/zoeken/filters), leerlingen via /api/leerlingen/zoeken?klassen=...
@@ -50,17 +52,46 @@ DT.register({
     window.removeEventListener("hashchange", this._hash); this._routeStop && this._routeStop();
     this.sluit();
     DT.deepQueryAll("#dt-lb-tegel").forEach((el) => el.remove());
+    document.querySelectorAll(".dt-lb-lestegel").forEach((el) => el.remove());
     document.getElementById("dt-lb-style")?.remove();
   },
 
-  /* ---------- tegel op Aanwezigheid ---------- */
+  /* ---------- tegels: in de les en op Aanwezigheid ---------- */
+  ICOON_LES: `<path d="M9 5h14v7a7 7 0 0 1-14 0z" opacity=".35"/><path d="M9 5h14v7a7 7 0 0 1-14 0zM9 7H5v2a4 4 0 0 0 4 4M23 7h4v2a4 4 0 0 1-4 4M16 19v5M11 27h10M12.5 24h7"/>`,
+  /* In de les: een tegel op het tabblad Hulpmiddelen, zoals die van Lestools (dna-link-card). */
+  lesTegel(DT) {
+    const grid = document.querySelector("ld-hulpmiddelen .hulpmiddelen-grid");
+    if (!grid) return;
+    const al = grid.querySelector(".dt-lb-lestegel");
+    if (al) {
+      /* Magisters kaart negeert attributen die de extensie zet; het netwerk-script in de pagina zet ze opnieuw. */
+      const h1 = al.shadowRoot?.querySelector("h1");
+      if (h1 && h1.textContent.trim() !== al.getAttribute("heading")) window.postMessage({ type: "dt:attr:opnieuw", selector: ".dt-lb-lestegel", attr: "heading" }, "*");
+      return;
+    }
+    const c = document.createElement("dna-link-card");
+    c.className = "dt-lb-lestegel"; c.setAttribute("heading", "Leaderboard"); c.setAttribute("tabindex", "0"); c.setAttribute("role", "button"); c.style.cursor = "pointer";
+    const oms = document.createElement("div"); oms.slot = "description"; oms.textContent = "Wie was er deze week het meest aanwezig? Podium voor het digibord";
+    const ico = document.createElement("span"); ico.slot = "icon";
+    ico.style.cssText = "display:inline-grid;place-items:center;inline-size:3.75rem;block-size:3.75rem;border-radius:16px;background:color-mix(in srgb, var(--dt-accent) 13%, transparent);color:var(--dt-accent)";
+    ico.innerHTML = `<svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:2.1rem;height:2.1rem">${this.ICOON_LES}</svg>`;
+    c.append(oms, ico);
+    const open = (e) => { e.preventDefault(); e.stopPropagation(); this.open(DT); };
+    c.addEventListener("click", open, true);   // vangfase: de kaart handelt klikken in haar schaduw-DOM af
+    c.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") open(e); });
+    grid.append(c);
+  },
   mount(DT) {
+    this.lesTegel(DT);
     const dash = DT.deepQuery("att-attendance-dashboard");
     const wrap = dash?.shadowRoot?.querySelector(".wrapper");
     if (this._view && !this._view.isConnected) this.sluit(true);
     if (this._view && !document.querySelector("mg-att-tiles")) this.sluit(true);
     /* Na Terug, Vooruit of herladen: de geschiedenis zegt dat het leaderboard open staat. */
     if (!this._view && DT.route.nu("leaderboard") && /^#\/aanwezigheid\/?$/.test(DT.route.pad()) && document.querySelector("mg-att-tiles")) this.open(DT);
+    /* Gevraagd vanaf een andere pagina (een les, het commandopalet): nu Aanwezigheid er staat, opent de pagina. */
+    let wil = false; try { wil = sessionStorage.getItem("dt-lb-open") === "1"; } catch {}
+    if (wil && !this._view && /^#\/aanwezigheid\/?$/.test(DT.route.pad()) && document.querySelector("mg-att-tiles")) { try { sessionStorage.removeItem("dt-lb-open"); } catch {} this.open(DT); }
     DT.navTegel(wrap, {
       id: "dt-lb-tegel", titel: "Leaderboard", tekst: "Wie was er per week het meest aanwezig in een klas",
       icoon: `<path fill="var(--sl-icon-fill-accent)" d="M144 40h224v120c0 61.9-50.1 112-112 112S144 221.9 144 160V40z"/><path fill="var(--sl-icon-fill-default)" fill-rule="evenodd" d="M136 24h240a16 16 0 0 1 16 16v16h72a16 16 0 0 1 16 16v32c0 61-46.6 111.2-106.2 116.5A136.6 136.6 0 0 1 288 284.4V352h48a40 40 0 0 1 40 40v64a16 16 0 0 1-16 16H152a16 16 0 0 1-16-16v-64a40 40 0 0 1 40-40h48v-67.6a136.6 136.6 0 0 1-85.8-63.9C78.6 215.2 32 165 32 104V72a16 16 0 0 1 16-16h72V40a16 16 0 0 1 16-16zM80 104c0 30.4 19.6 56.3 46.9 65.7A135.4 135.4 0 0 1 120 128v-24H80zm312 24c0 14.4-2.4 28.3-6.9 41.7 27.3-9.4 46.9-35.3 46.9-65.7h-40v24zM256 72l-14.4 29.2-32.2 4.7 23.3 22.7-5.5 32.1L256 145.6l28.8 15.1-5.5-32.1 23.3-22.7-32.2-4.7L256 72z"/>`,
@@ -72,7 +103,13 @@ DT.register({
   open(DT) {
     const tiles = document.querySelector("mg-att-tiles");
     const uv = tiles?.parentElement;
-    if (!uv || this._view) return;
+    if (this._view) return;
+    /* Vanuit een les of het commandopalet: eerst naar Aanwezigheid; daar opent mount() de pagina. */
+    if (!uv || !/^#\/aanwezigheid\/?$/.test(DT.route.pad())) {
+      try { sessionStorage.setItem("dt-lb-open", "1"); } catch {}
+      if (!/^#\/aanwezigheid\/?$/.test(DT.route.pad())) location.hash = "#/aanwezigheid";
+      return;
+    }
     this.css();
     const v = DT.el("section", { class: "dt-lb", "aria-label": "Leaderboard aanwezigheid" });
     const terug = DT.el("a", { href: "#/aanwezigheid", class: "dt-lb-crumb", text: "Aanwezigheid" });
@@ -142,10 +179,9 @@ DT.register({
 
   async laadKlassen(DT) {
     this.status("Klassen ophalen…");
-    const r = await DT.api(`/api/leerlingen/zoeken/filters?q=**&rol=Docent&peildatum=${this.ymd(new Date())}`, { full: true, timeout: 15000 });
-    const kl = (r.status === 200 && r.json?.klassen || []).filter((k) => k && k.naam).sort((a, b) => a.naam.localeCompare(b.naam, "nl", { numeric: true }));
+    const { klassen: kl, status } = await DtAanwezig.klassen(DT, { eigen: true });
     if (!this._view) return;
-    if (!kl.length) return this.status(r.status === 200 ? "Er zijn geen klassen aan je gekoppeld." : `Klassen ophalen lukte niet (Magister antwoordde ${r.status}).`, true);
+    if (!kl.length) return this.status(status === 200 ? "Er zijn geen klassen aan je gekoppeld." : `Klassen ophalen lukte niet (Magister antwoordde ${status}).`, true);
     let bewaard = null; try { bewaard = localStorage.getItem("dt-lb-klas"); } catch {}
     this._klassen.replaceChildren(...kl.map((k) => {
       const b = DT.el("button", { type: "button", role: "tab", class: "dt-lb-klas", "data-klas": k.naam, text: k.naam });
@@ -200,9 +236,8 @@ DT.register({
   async vul(DT, c, klas, ma) {
     /* Magister begrenst het aantal aanvragen (429): na elkaar, met korte pauzes, en bij 429/503 langer wachten. */
     const api = (url) => DT.apiRetry(url);
-    const lijst = (r) => (r && r.status === 200 && r.json) ? (Array.isArray(r.json) ? r.json : r.json.items || []) : null;
     const r = await api(`/api/leerlingen/zoeken?q=**&top=250&skip=0&orderby=roepnaam%20asc&peildatum=${this.ymd(new Date())}&Rol=Docent&klassen=${encodeURIComponent(klas)}&velden=stamnummer&velden=naam&velden=klassen`);
-    const items = lijst(r);
+    const items = DtAanwezig.lijst(r);
     if (!items) { c.fout = `Leerlingen van ${klas} ophalen lukte niet (Magister antwoordde ${r.status}).`; return; }
     c.lln = items.map((x) => ({ id: x.id, naam: [x.roepnaam, x.tussenvoegsel, x.achternaam].filter(Boolean).join(" "), init: ((x.roepnaam || "")[0] || "") + ((x.achternaam || "")[0] || "") })).filter((x) => x.id != null);
     const zo = this.plus(ma, 6), now = new Date(), eind = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59);
@@ -254,7 +289,7 @@ DT.register({
     else if (!c.klaar) this.status(`Aanwezigheid ophalen: ${k} van ${n} leerlingen`, false, k / Math.max(1, n));
     else this.status(n ? "" : "Deze klas heeft geen leerlingen.");
     const { met, zonder } = this.rangschik(c.rijen);
-    const pct = (r) => `${Math.floor(r.pct * 100)}%`;
+    const pct = (r) => `${DtAanwezig.pct(r.aanw, r.telt)}%`;
     const lessen = (r) => `${r.aanw} van ${r.telt}`;
     const open = (r) => () => typeof openLeerling === "function" && openLeerling(r.l.id);
 
@@ -319,7 +354,7 @@ DT.register({
         ...(een ? [trend(r)] : []),
       ]);
       if (een) top.addEventListener("click", open(r));
-      if (!rustig) this.telOp(groot, Math.floor(r.pct * 100), START[n]);
+      if (!rustig) this.telOp(groot, DtAanwezig.pct(r.aanw, r.telt), START[n]);
       return DT.el("div", { class: `dt-lb-plaats dt-lb-p${n}` }, [top, DT.el("div", { class: "dt-lb-blok", "aria-hidden": "true" }, DT.el("span", { text: String(n) }))]);
     });
     this._podium.replaceChildren(...kolommen);
@@ -380,9 +415,9 @@ DT.register({
       const r = g[0], n = r.plek, max = n === 1 ? 8 : 6;
       const zicht = g.length <= max ? g : g.slice(0, max - 1), rest = g.length - zicht.length;
       const maat = g.length === 1 ? "is-1" : g.length <= 3 ? "is-3" : g.length <= 6 ? "is-6" : "is-9";
-      const groot = DT.el("span", { class: "dt-lb-groot", text: rustig ? `${Math.floor(r.pct * 100)}%` : "0%" });
+      const groot = DT.el("span", { class: "dt-lb-groot", text: rustig ? `${DtAanwezig.pct(r.aanw, r.telt)}%` : "0%" });
       const stijgers = g.filter((x) => vorig?.has(x.l.id) && vorig.get(x.l.id) > x.plek);
-      if (!rustig) this.telOp(groot, Math.floor(r.pct * 100), START[n] + 200);
+      if (!rustig) this.telOp(groot, DtAanwezig.pct(r.aanw, r.telt), START[n] + 200);
       const persoon = (av, naam, i) => DT.el("span", { class: "dt-lb-persoon", style: `animation-delay:${START[n] + i * 110}ms` }, [av, DT.el("span", { class: "dt-lb-voornaam", text: naam })]);
       const mensen = [...zicht.map((x, i) => persoon(this.avatar(x.l), roep(x), i)), ...(rest ? [persoon(DT.el("span", { class: "dt-lb-avatar dt-lb-meer", text: `+${rest}` }), "anderen", zicht.length)] : [])];
       return DT.el("div", { class: `dt-lb-plaats dt-lb-p${n}` }, [
@@ -496,7 +531,7 @@ DT.register({
   },
 
   /* ---------- hulp ---------- */
-  ymd(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; },
+  ymd(d) { return DtAanwezig.ymd(d); },
   plus(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); },
   maandag(d) { return this.plus(d, -((d.getDay() + 6) % 7)); },
 

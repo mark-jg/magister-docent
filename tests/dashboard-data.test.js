@@ -48,7 +48,7 @@ function magister() {
       if (!m || m[3]) return { status: 404, json: null };
       return { status: 200, json: { items: m[2] === "afspraken" ? structuredClone(ROOSTER) : regsVan(+m[1]) } };
     } });
-  laad(["lib/xlsx.full.min.js", "content/defaults.js", "content/modules/verzuiminzicht.js", "content/modules/aanwezig-lesmomenten.js", "content/modules/aanwezigexport.js", "content/modules/aanwezigdash.js"],
+  laad(["lib/xlsx.full.min.js", "content/defaults.js", "content/modules/aanwezig-kern.js", "content/modules/verzuiminzicht.js", "content/modules/aanwezig-lesmomenten.js", "content/modules/aanwezigexport.js", "content/modules/aanwezigdash.js"],
     { DT, window: {}, document: {}, chrome: {}, location: { pathname: "/" }, ArrayBuffer, Uint16Array, Int32Array, Uint32Array, Float64Array, Buffer: undefined });
   return { DT, mod: modules.aanwezigdash, urls };
 }
@@ -56,7 +56,7 @@ function magister() {
  * XMLHttpRequest die elke aanroep onthouden. */
 function dashboard() {
   const netwerk = [];
-  const ctx = laad(["lib/xlsx.full.min.js", "dashboard/calc.js", "dashboard/data.js", "dashboard/export.js"],
+  const ctx = laad(["lib/xlsx.full.min.js", "content/modules/aanwezig-kern.js", "dashboard/calc.js", "dashboard/data.js", "dashboard/export.js"],
     { chrome: {}, module: undefined, ArrayBuffer, Uint16Array, Int32Array, Uint32Array, Float64Array, Buffer: undefined, Dash: {},
       fetch: (...a) => { netwerk.push(["fetch", String(a[0])]); return Promise.reject(new Error("geen netwerk in de test")); },
       XMLHttpRequest: function () { this.open = (m, u) => netwerk.push(["xhr", String(u)]); this.send = () => {}; },
@@ -126,6 +126,20 @@ test("export op klasniveau: geen naam of stamnummer, en geen groepjes onder de v
   assert.deepStrictEqual(wk.map((r) => r.slice(0, 1).concat(r.slice(5))), [["wk 47", 91.7, 0, 8.3, 0, 0, 0, 0], ["wk 48", "minder dan 5 studenten: niet getoond"]]);
 });
 
+test("export per student als bespreeklijst: onder de norm en de plannen van aanpak komen erbij", async () => {
+  const { D, DashExport: E, DashCalc: C } = await alles();
+  const p = C.leeg({ klas: "TST1A" }), rijen = C.studenten(D.studentRijen, p), eerste = rijen[0];
+  const pva = new Map([[eerste.sid, { aantal: 2, evaluatie: "2026-12-10", verlopen: false, tekst: "evaluatie 10-12-2026" }]]);
+  const som = kaal(E.perStudent(D, p, Date.now(), { norm: 100, pva }))[1][1], kop = som[0];
+  assert.deepStrictEqual(kop.slice(-3), ["Onder de norm (100%)", "Plannen van aanpak", "Eerstvolgende evaluatie"]);
+  assert.deepStrictEqual(som[1].slice(-2), [2, "10-12-2026"]);
+  /* Bij een norm van 100% zit iedereen die een les miste onder de norm, en niemand anders. */
+  som.slice(1).forEach((r, i) => assert.strictEqual(r[kop.length - 3], rijen[i].aanwezig < rijen[i].lessen ? "ja" : "", r[0]));
+  assert.ok(som.slice(1).some((r) => r[kop.length - 3] === "ja"));
+  /* Zonder lijst (de pure bouwer, zoals in de andere tests) blijven de kolommen zoals ze waren. */
+  assert.strictEqual(kaal(E.perStudent(D, p))[1][1][0].at(-1), "Signaleringen");
+});
+
 test("export per student: met namen en de waarschuwing; pseudoniemen kent het dashboard niet", async () => {
   const { D, DashExport: E, DashCalc: C } = await alles();
   const nm = kaal(E.perStudent(D, C.leeg({ klas: "TST1A" }))), tn = cellen(nm);
@@ -146,7 +160,7 @@ test("export per student: met namen en de waarschuwing; pseudoniemen kent het da
 test("bestandsnamen: de export met namen eindigt op _VERTROUWELIJK.xlsx", async () => {
   const x = await alles();
   x.ctx.Dash.D = x.D; x.ctx.Dash.p = x.DashCalc.leeg({ klas: "TST1A" });
-  assert.match(x.DashExport.bestandsnaam("VERTROUWELIJK"), /^Aanwezigheidsdashboard_TST1A_\d{4}-\d\d-\d\d_VERTROUWELIJK\.xlsx$/);
+  assert.match(x.DashExport.bestandsnaam("VERTROUWELIJK"), /^Analytics_TST1A_\d{4}-\d\d-\d\d_VERTROUWELIJK\.xlsx$/);
   assert.match(lees("dashboard/export.js"), /schrijf\(perStudent\(D, p\), "VERTROUWELIJK"\)/);
   /* Met namen exporteren kan alleen via het venster met de bevestiging. */
   assert.strictEqual(lees("dashboard/export.js").match(/doe\("namen"\)/g).length, 1);
@@ -176,22 +190,29 @@ test("netwerk: in de bestanden van het dashboard staat geen aanroep en geen adre
 });
 
 test("het dashboard is een pagina binnen Magister: geen eigen extensiepagina, wel in het manifest en in de navigatie", () => {
-  const manifest = JSON.parse(lees("manifest.json")), js = manifest.content_scripts[0].js;
+  const manifest = JSON.parse(lees("manifest.json")), js = manifest.content_scripts.filter((c) => c.world !== "MAIN").flatMap((c) => c.js);
   assert.ok(!fs.existsSync(path.join(ROOT, "dashboard/aanwezigheid.html")), "er is geen losse pagina meer");
   assert.ok(!/openDashboard|aanwezigheid\.html/.test(lees("background.js") + lees("sidepanel/paneel.js") + lees("content/modules/navigation.js") + lees("content/modules/aanwezigdash.js")));
-  /* Alle bestanden van het dashboard worden in Magister geladen, in volgorde: d3, rekenen, gegevens, stijl, bouwstenen, pagina, tabbladen, export. */
-  const volgorde = ["content/core.js", "lib/d3.min.js", "dashboard/calc.js", "dashboard/data.js", "dashboard/stijl.js", "dashboard/ui.js", "dashboard/app.js", "dashboard/views/overzicht.js", "dashboard/views/studenten.js", "dashboard/export.js", "content/boot.js"];
+  /* Alle bestanden van het dashboard worden in Magister geladen, in volgorde: rekenen, gegevens, stijl, bouwstenen, pagina, tabbladen, export.
+   * d3 en de Excel-bibliotheek staan niet meer in het manifest: die laden pas als het dashboard opent of je exporteert (DT.lib). */
+  const volgorde = ["content/core.js", "dashboard/calc.js", "dashboard/data.js", "dashboard/stijl.js", "dashboard/ui.js", "dashboard/app.js", "dashboard/views/overzicht.js", "dashboard/views/studenten.js", "dashboard/export.js", "content/boot.js"];
   const plek = volgorde.map((f) => js.indexOf(f));
   assert.ok(plek.every((i) => i >= 0), "alles staat in het manifest"); assert.deepStrictEqual(plek, plek.slice().sort((a, b) => a - b));
   for (const f of dashboardBestanden()) assert.ok(js.includes("dashboard/" + f), `dashboard/${f} staat in het manifest`);
-  assert.ok(js.indexOf("lib/xlsx.full.min.js") >= 0 && js.indexOf("content/modules/aanwezigexport.js") < js.indexOf("content/modules/aanwezigdash.js"));
-  /* De ingangen openen de pagina in Magister: zijkolom (via kolom.js), commandopalet, menu en tegel. */
-  assert.match(lees("sidepanel/paneel.js"), /pagina\("aanwezigdash"\)/);
-  assert.match(lees("content/kolom.js"), /aanwezigdash: \(\) => DT\.module\("aanwezigdash"\)\?\.open\(DT\)/);
-  assert.match(lees("content/modules/navigation.js"), /DT\.module\("aanwezigdash"\)\?\.open\(DT\)/);
+  assert.ok(!js.some((f) => f.startsWith("lib/")) && js.indexOf("content/modules/aanwezigexport.js") < js.indexOf("content/modules/aanwezigdash.js"));
+  assert.match(lees("content/modules/aanwezigdash.js"), /await DT\.lib\("d3"\)/, "het dashboard laadt d3 bij het openen");
+  assert.match(lees("dashboard/export.js"), /await DT\.lib\("xlsx"\)/, "de export laadt de Excel-bibliotheek zelf");
+  /* De ingangen lopen via Analytics (analytics.js): zijkolom (via kolom.js), commandopalet, menu en tegel. */
+  assert.ok(js.indexOf("content/modules/analytics.js") >= 0 && js.indexOf("content/modules/analytics.js") < js.indexOf("content/boot.js"));
+  assert.match(lees("sidepanel/paneel.js"), /pagina\("analytics"\)/);
+  assert.match(lees("content/kolom.js"), /analytics: \(\) => DtAnalytics\.open\(DT\)/);
+  assert.match(lees("content/modules/navigation.js"), /DtAnalytics\.open\(DT, o\.id\)/);
+  assert.match(lees("content/modules/analytics.js"), /module: "aanwezigdash"[\s\S]{0,300}?open: \(DT, m\) => m\.open\(DT\)/);
   /* Magisters eigen onderdelen en de route in het adres. */
   const app = lees("dashboard/app.js"), kant = lees("content/modules/aanwezigdash.js");
-  for (const tag of ["dna-page-header", "dna-breadcrumb", "dna-tabs", "dna-tab-bar", "dna-tab-button", "dna-card"]) assert.ok(app.includes(`"${tag}"`), `de pagina gebruikt ${tag}`);
+  for (const tag of ["dna-page-header", "dna-tabs", "dna-tab-bar", "dna-tab-button", "dna-card"]) assert.ok(app.includes(`"${tag}"`), `de pagina gebruikt ${tag}`);
+  /* Het kruimelpad en de wisselaar naar de andere onderdelen komen uit analytics.js. */
+  assert.ok(lees("content/modules/analytics.js").includes('"dna-breadcrumb"')); assert.match(app, /DtAnalytics\.kruimels\(DT, "dashboard"/); assert.match(app, /DtAnalytics\.nav\(DT, "dashboard"\)/);
   assert.match(lees("dashboard/ui.js"), /h\("dna-button"/);
   assert.match(kant, /DT\.route\.luister\("aanwezigdash"/); assert.match(app, /DT\.route\.zet\(ROUTE, \{ tab: /);
   /* De opmaak gebruikt Magisters tokens en geen vaste themakleuren van de extensie. */

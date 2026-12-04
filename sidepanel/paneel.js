@@ -25,7 +25,7 @@ DT.register({
     const r = await DtKolom.vraag({ vraag: "tabellen" });
     const leeg = (t) => host.replaceChildren(DT.el("div", { style: "font-size:13px;color:var(--dt-muted)", text: t }));
     if (!r) return leeg("Open een Magister-tabblad om de tabellen van die pagina te zien.");
-    if (r.uit) return leeg("De module Tabelexport staat uit.");
+    if (r.uit) return leeg("Tabellen staat uit. Zet het aan bij Modules.");
     if (!r.tabellen?.length) return leeg("Geen datatabellen op deze pagina.");
     const doe = (index, actie) => () => DtKolom.vraag({ vraag: "tabel", index, actie });
     host.replaceChildren(...r.tabellen.map((t, i) => DT.el("div", { class: "dt-tablerow" }, [
@@ -191,9 +191,10 @@ DT.register({
           ["export", "Excel", "Alt+E", () => DtKolom.opdracht("export")],
           ["mail", "Mail coach", "Alt+M", () => DtKolom.opdracht("mail-coach")],
           ...(DT.settings.aanwezigexport?.enabled !== false ? [["aanwezigexport", "Klas → Excel", "", pagina("klasExcel")]] : []),
-          ...(DT.settings.lesreg?.enabled !== false ? [["aanwezigexport", "Lesregistraties", "", pagina("lesreg")]] : []),
-          ...(DT.settings.aanwezigexport?.enabled !== false ? [["aanwezigexport", "Bespreeklijst", "", pagina("bespreeklijst")]] : []),
-          ...(DT.settings.aanwezigdash?.enabled !== false ? [["aanwezigdash", "Dashboard", "", pagina("aanwezigdash")]] : []),
+          /* Analytics: één knop voor Dashboard, Lesregistraties en Opleidingen (de pagina onthoudt het laatste onderdeel). */
+          ...(["aanwezigdash", "lesreg", "opleidingen"].some((m) => DT.settings[m]?.enabled !== false) ? [["aanwezigdash", "Analytics", "", pagina("analytics")]] : []),
+          ...(DT.settings.aanwezigdash?.enabled !== false ? [["aanwezigexport", "Bespreeklijst", "", pagina("bespreeklijst")]] : []),
+          ...(DT.settings.leaderboard?.enabled !== false ? [["leaderboard", "Leaderboard", "", pagina("leaderboard")]] : []),
           ...(DT.settings.cb?.enabled ? [["cb", "Te laat-balie", "", pagina("cb")]] : []),
           ...(DT.settings.developer?.enabled ? [["inspector", "Inspector", "Alt+I", () => DtKolom.opdracht("inspector")]] : []),
           ["options", "Modules", "", () => DtKolom.toon("modules")]
@@ -236,7 +237,7 @@ function dtWeekNummer(d) {
   return Math.ceil(((date - yearStart) / 86400000 + 1) / 7);
 }
 
-/* Pictogrammen voor de moduletegels (zelfde set als de popup gebruikte). */
+/* Pictogrammen voor de moduletegels (bij Acties op Start). */
 const DT_ICONS = Object.fromEntries(Object.entries({
   compact: `<path d="M4 7h16M4 12h10M4 17h7"/>`,
   tables: `<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 11h16M10 5v14"/>`,
@@ -247,7 +248,8 @@ const DT_ICONS = Object.fromEntries(Object.entries({
   leerlingdash: `<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>`,
   verzuiminzicht: `<path d="M4 19h16M6 15l4-5 3 3 5-7"/>`,
   aanwezigdash: `<path d="M4 20h16"/><rect x="5" y="11" width="3" height="6" rx="1"/><rect x="10.5" y="6" width="3" height="11" rx="1"/><rect x="16" y="9" width="3" height="8" rx="1"/>`,
-  aanwezigexport: `<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8l4 5M12 8l-4 5M14 9h3M14 13h3M8 17h9"/>`,
+  leaderboard: `<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7"/>`,
+  aanwezigexport: `<rect x="4" y="3" width="16" height=""18" rx="3"/><path d="M8 8l4 5M12 8l-4 5M14 9h3M14 13h3M8 17h9"/>`,
   periodes: `<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M7 15h4M13 15h4"/>`,
   melding: `<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 8l9 6 9-6"/>`,
   cb: `<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6M12 2v3"/>`,

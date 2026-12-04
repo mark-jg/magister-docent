@@ -9,7 +9,8 @@ function pagina({ modulesAan = { tables: true, cb: true }, isTop = true } = {}) 
     run: (_dt, t, soort) => gedaan.push(`${soort} ${t.naam}`), dialog: (_dt, t) => gedaan.push(`opties ${t.naam}`) };
   const DT = { version: "9.9.9", module: (id) => (id === "tables" ? tables : { open: () => gedaan.push(`open ${id}`), klas: () => gedaan.push("klas"), bespreeklijst: () => gedaan.push("bespreeklijst") }),
     actief: (id) => !!modulesAan[id], tableToMatrix: (t) => new Array(t.rijen + 1), toast: (m) => toasts.push(m) };
-  const win = { DT, chrome: { runtime: { onMessage: { addListener: (f) => luisteraars.push(f) } } }, document: { querySelector: () => null, body: { innerText: "Regel 1\n\n\n\n\nRegel 2  " } } };
+  const DtAnalytics = { open: () => { gedaan.push("analytics"); return true; }, bespreeklijst: () => { gedaan.push("bespreeklijst in het dashboard"); return true; } };
+  const win = { DT, DtAnalytics, chrome: { runtime: { onMessage: { addListener: (f) => luisteraars.push(f) } } }, document: { querySelector: () => null, body: { innerText: "Regel 1\n\n\n\n\nRegel 2  " } } };
   const ctx = laad("content/kolom.js", { ...win, window: isTop ? "zelf" : { top: {} } });
   const vraag = (msg) => { let uit; luisteraars[0]?.({ type: "dt:kolom", ...msg }, {}, (r) => { uit = r; }); return kaal(uit ?? null); };
   return { ctx, vraag, gedaan, toasts, tables, luisteraars };
@@ -47,6 +48,18 @@ test("acties: de Te laat-balie openen; een onbekende actie doet niets", () => {
   assert.deepStrictEqual(p.vraag({ vraag: "actie", naam: "cb" }), { ok: true });
   assert.strictEqual(p.vraag({ vraag: "actie", naam: "wis-alles" }).ok, false);
   assert.deepStrictEqual(p.gedaan, ["open cb"]);
+});
+
+test("acties: Analytics, de bespreeklijst en het Leaderboard", () => {
+  const p = pagina({ modulesAan: { aanwezigdash: true, leaderboard: true } });
+  /* Analytics kiest zelf welk onderdeel opent (en meldt het als er geen aan staat): geen module-controle hier. */
+  assert.deepStrictEqual(p.vraag({ vraag: "actie", naam: "analytics" }), { ok: true });
+  assert.deepStrictEqual(p.vraag({ vraag: "actie", naam: "bespreeklijst" }), { ok: true });
+  assert.deepStrictEqual(p.vraag({ vraag: "actie", naam: "leaderboard" }), { ok: true });
+  assert.deepStrictEqual(p.gedaan, ["analytics", "bespreeklijst in het dashboard", "open leaderboard"]);
+  const uit = pagina({ modulesAan: {} });
+  assert.strictEqual(uit.vraag({ vraag: "actie", naam: "bespreeklijst" }).ok, false, "het dashboard staat uit");
+  assert.strictEqual(uit.vraag({ vraag: "actie", naam: "lesreg" }).ok, false, "de losse knop Lesregistraties bestaat niet meer");
 });
 
 test("paginatekst: de tekst van de pagina, zonder stapels lege regels", () => {

@@ -129,46 +129,39 @@
   <section class="mod" id="leaderboard" data-blad="modules">
     <div class="modkop"><button type="button" class="modnaam" aria-expanded="false" aria-controls="leaderboard-inhoud"><span>Leaderboard aanwezigheid</span><small>Wie was er per week het meest aanwezig</small></button><label class="switch"><input type="checkbox" data-path="leaderboard.enabled"><span></span></label></div>
     <div class="inhoud" id="leaderboard-inhoud" hidden>
-    <p>Tegel "Leaderboard" op de pagina Aanwezigheid: kies een klas en een week en zie wie het meest aanwezig was, met een podium voor de top 3. Zelfde berekening als het tabblad Inzicht (te laat telt als aanwezig, vrijgestelde lessen tellen niet mee). Alles via je eigen Magister-sessie.</p>
+    <p>Voor in de les, op het digibord. Tegel "Leaderboard" op het tabblad Hulpmiddelen van een les (naast Stille safari en het Kaartenpakje) en op de pagina Aanwezigheid, of de knop Leaderboard in de zijkolom: kies een klas en een week en zie wie het meest aanwezig was, met een podium voor de top 3. Zelfde berekening als het tabblad Inzicht (te laat telt als aanwezig, vrijgestelde lessen tellen niet mee). Alles via je eigen Magister-sessie.</p>
     </div>
   </section>
   <section class="mod" id="quickinput" data-blad="modules">
     <div class="modkop"><button type="button" class="modnaam" aria-expanded="false" aria-controls="quickinput-inhoud"><span>Sneller invoeren</span><small>Enter naar de volgende rij, een kolom plakken</small></button><label class="switch"><input type="checkbox" data-path="quickinput.enabled"><span></span></label></div>
     <div class="inhoud" id="quickinput-inhoud" hidden>
     <p><kbd>Enter</kbd> in een invoerveld springt naar dezelfde kolom in de volgende rij. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> plakt een kolom uit Excel in opeenvolgende velden.</p>
-    <label class="row"><label class="switch"><input type="checkbox" data-path="quickinput.shortcuts"><span></span></label> Sneltoetsen actief</label>
     </div>
   </section>
-  <h3 class="groep" data-blad="modules">Leerling en verzuim</h3>
-  <section class="mod" id="leerlingdash" data-blad="modules">
-    <div class="modkop"><button type="button" class="modnaam" aria-expanded="false" aria-controls="leerlingdash-inhoud"><span>Leerlingoverzicht op de leerlingkaart</span><small>Kaart Overzicht op de leerlingkaart</small></button><label class="switch"><input type="checkbox" data-path="leerlingdash.enabled"><span></span></label></div>
-    <div class="inhoud" id="leerlingdash-inhoud" hidden>
-    <p>Kaart "Overzicht" bovenaan het tabblad Algemeen van een leerling: rooster van vandaag, logboek (ongelezen en recent), taken deze week, openstaande terugkommaatregelen en verjaardag. Gevoed door dezelfde Magister-aanroepen die de leerlingkaart zelf gebruikt; er gaat niets naar buiten.</p>
-    </div>
-  </section>
-  <section class="mod" id="verzuiminzicht" data-blad="modules">
-    <div class="modkop"><button type="button" class="modnaam" aria-expanded="false" aria-controls="verzuiminzicht-inhoud"><span>Inzicht op de verzuimpagina</span><small>Tabblad Inzicht bij Verzuim</small></button><label class="switch"><input type="checkbox" data-path="verzuiminzicht.enabled"><span></span></label></div>
-    <div class="inhoud" id="verzuiminzicht-inhoud" hidden>
-    <p>Extra tabblad "Inzicht" op de verzuimpagina van een leerling: aanwezigheid per vak, docent, weekdag en lesuur, het verloop per week en wat opvalt. Uit dezelfde registraties en het rooster die Magister zelf voor de leerling ophaalt.</p>
-    </div>
-  </section>
-  <section class="mod" id="periodes" data-blad="modules">
-    <div class="modkop"><button type="button" class="modnaam" aria-expanded="false" aria-controls="periodes-inhoud"><span>Periodes</span><small>Eigen periodes in de verzuimoverzichten</small></button><label class="switch"><input type="checkbox" data-path="periodes.enabled"><span></span></label></div>
-    <div class="inhoud" id="periodes-inhoud" hidden>
-    <p>Eigen periodes (bijvoorbeeld onderwijsperiodes) als keuze "Periode" naast Week, Maand en Jaar op de verzuimpagina van een leerling, in Verzuim › Inzicht en op het tabblad Inzicht. De periodes zelf beheer je in de zijkolom bij Meer.</p>
-    </div>
-  </section>
+  <h3 class="groep" data-blad="modules">Analytics</h3>
   <section class="mod" id="aanwezigdash" data-blad="modules">
-    <div class="modkop"><button type="button" class="modnaam" aria-expanded="false" aria-controls="aanwezigdash-inhoud"><span>Aanwezigheidsdashboard</span><small>Aanwezigheid per klas, vak, docent en student in één overzicht</small></button><label class="switch"><input type="checkbox" data-path="aanwezigdash.enabled"><span></span></label></div>
+    <div class="modkop"><button type="button" class="modnaam" aria-expanded="false" aria-controls="aanwezigdash-inhoud"><span>Analytics: Dashboard</span><small>Aanwezigheid per klas, vak, docent en student, met de bespreeklijst</small></button><label class="switch"><input type="checkbox" data-path="aanwezigdash.enabled"><span></span></label></div>
     <div class="inhoud" id="aanwezigdash-inhoud" hidden>
-    <p>Een pagina binnen Magister met de aanwezigheid van je klassen: overzicht, signaleringen, klassen, vakken en docenten, samenhang, weekrooster en studenten. Het is een onderdeel van Aanwezigheid, met Magisters eigen kop, tabbladen en knoppen, en het volgt je thema. Je opent het via het menu Aanwezigheid › Aanwezigheidsdashboard, de tegel op de pagina Aanwezigheid, de knop Dashboard in de zijkolom of het commandopalet (Ctrl+K). De gegevens worden opgehaald met dezelfde aanroepen als Aanwezigheid naar Excel.</p>
+    <p>Het eerste onderdeel van de pagina Analytics: de aanwezigheid van je klassen op tabbladen (overzicht, signaleringen, klassen, vakken en docenten, samenhang, weekrooster en studenten). Het tabblad Studenten is ook de bespreeklijst voor het teamoverleg: van laag naar hoog, met een norm die je zelf instelt, een filter "onder de norm" en per student de plannen van aanpak. Je opent Analytics met het item Analytics in het hoofdmenu, de tegel op de pagina Aanwezigheid, de knop Analytics in de zijkolom of het commandopalet (Ctrl+K). De gegevens worden opgehaald met dezelfde aanroepen als Aanwezigheid naar Excel.</p>
     <p>De gegevens blijven in de browser. Standaard staan ze alleen in het geheugen van het Magister-tabblad (weg na herladen of sluiten); op het dashboard zelf kun je "Lokaal bewaren op deze computer" aanzetten (met een bewaartermijn van 7, 30 of 90 dagen) en alles wissen.</p>
+    </div>
+  </section>
+  <section class="mod" id="lesreg" data-blad="modules">
+    <div class="modkop"><button type="button" class="modnaam" aria-expanded="false" aria-controls="lesreg-inhoud"><span>Analytics: Lesregistraties</span><small>Klassen of opleidingen over een periode, per vak of docent</small></button><label class="switch"><input type="checkbox" data-path="lesreg.enabled"><span></span></label></div>
+    <div class="inhoud" id="lesreg-inhoud" hidden>
+    <p>Onderdeel van de pagina Analytics (wissel bovenaan de pagina): de aanwezigheid van een of meer klassen of hele opleidingen over een periode, per student, les, week, vak of docent, met een export naar Excel.</p>
+    </div>
+  </section>
+  <section class="mod" id="opleidingen" data-blad="modules">
+    <div class="modkop"><button type="button" class="modnaam" aria-expanded="false" aria-controls="opleidingen-inhoud"><span>Analytics: Opleidingen</span><small>Inschrijvingen en aanwezigheid per opleiding, leerjaar en klas</small></button><label class="switch"><input type="checkbox" data-path="opleidingen.enabled"><span></span></label></div>
+    <div class="inhoud" id="opleidingen-inhoud" hidden>
+    <p>Onderdeel van de pagina Analytics (wissel bovenaan de pagina): hoeveel studenten er per opleiding, leerjaar en klas zijn ingeschreven (met het verloop over de schooljaren), de aanwezigheid op die niveaus, aandachtspunten en een export naar Excel. Je ziet de klassen die jij in Magister mag zien. Aanwezigheid en lessen blijven bewaard (per student de naam en de lessen per week, voor de mutaties) en worden bij het openen één keer per dag bijgewerkt; op de pagina kies je een map voor de back-up.</p>
     </div>
   </section>
   <section class="mod" id="aanwezigexport" data-blad="modules">
     <div class="modkop"><button type="button" class="modnaam" aria-expanded="false" aria-controls="aanwezigexport-inhoud"><span>Aanwezigheid naar Excel</span><small>Aanwezigheid per leerling en klas naar Excel</small></button><label class="switch"><input type="checkbox" data-path="aanwezigexport.enabled"><span></span></label></div>
     <div class="inhoud" id="aanwezigexport-inhoud" hidden>
-    <p>Knoppen om de aanwezigheid van één leerling, een hele klas of een selectie uit het leerlingenoverzicht naar Excel te halen, en de Bespreeklijst (wie zit onder de norm). De klas-export bevat ook de aanwezigheid per lesmoment en per week en vak, zonder namen; welke tabbladen meegaan en welke vakken "op afspraak" zijn stel je in het venster van de export in.</p>
+    <p>Knoppen om de aanwezigheid van één leerling, een hele klas of een selectie uit het leerlingenoverzicht naar Excel te halen. De bespreeklijst (wie zit onder de norm) staat in Analytics: Dashboard, op het tabblad Studenten. De klas-export bevat ook de aanwezigheid per lesmoment en per week en vak, zonder namen; welke tabbladen meegaan en welke vakken "op afspraak" zijn stel je in het venster van de export in.</p>
     <p style="margin-top:14px"><strong>Sleutel voor pseudoniemen</strong></p>
     <p>Met "Per student per lesmoment (gepseudonimiseerd)" in het exportvenster krijgt elke student een vaste code (bijvoorbeeld S-7F3A9C), berekend met een geheime sleutel. De sleutel staat alleen in deze browser en gaat niet mee met je Google-account. Bewaar een kopie op een veilige plek: zonder de sleutel kun je pseudoniemen niet meer terugzoeken en krijgen nieuwe exports andere codes.</p>
     <p id="sleutelStatus" role="status" aria-live="polite"></p>
@@ -182,22 +175,23 @@
     <p><strong>Wie deze sleutel heeft, kan pseudoniemen terugrekenen naar studenten. Deel hem met niemand.</strong></p>
     </div>
   </section>
-  <section class="mod" id="lesreg" data-blad="modules">
-    <div class="modkop"><button type="button" class="modnaam" aria-expanded="false" aria-controls="lesreg-inhoud"><span>Lesregistraties</span><small>Aanwezigheid van klassen per vak of docent</small></button><label class="switch"><input type="checkbox" data-path="lesreg.enabled"><span></span></label></div>
-    <div class="inhoud" id="lesreg-inhoud" hidden>
-    <p>Tegel "Lesregistraties" op Aanwezigheid: de aanwezigheid van een of meer klassen over een periode, per vak of per docent, met een export naar Excel.</p>
+  <section class="mod" id="periodes" data-blad="modules">
+    <div class="modkop"><button type="button" class="modnaam" aria-expanded="false" aria-controls="periodes-inhoud"><span>Periodes</span><small>Eigen periodes in de verzuimoverzichten</small></button><label class="switch"><input type="checkbox" data-path="periodes.enabled"><span></span></label></div>
+    <div class="inhoud" id="periodes-inhoud" hidden>
+    <p>Eigen periodes (bijvoorbeeld onderwijsperiodes) als keuze "Periode" naast Week, Maand en Jaar op de verzuimpagina van een leerling, in Verzuim › Inzicht en op het tabblad Inzicht. De periodes zelf beheer je in de zijkolom bij Meer.</p>
     </div>
   </section>
-  <section class="mod" id="opleidingen" data-blad="modules">
-    <div class="modkop"><button type="button" class="modnaam" aria-expanded="false" aria-controls="opleidingen-inhoud"><span>Opleidingen</span><small>Inschrijvingen en aanwezigheid per opleiding, leerjaar en klas</small></button><label class="switch"><input type="checkbox" data-path="opleidingen.enabled"><span></span></label></div>
-    <div class="inhoud" id="opleidingen-inhoud" hidden>
-    <p>Menu-item "Opleidingen" onderaan Magisters hoofdmenu: hoeveel studenten er per opleiding, leerjaar en klas zijn ingeschreven (met het verloop over de schooljaren), de aanwezigheid op die niveaus, aandachtspunten en een export naar Excel. Je ziet de klassen die jij in Magister mag zien. Aanwezigheid en lessen blijven bewaard (per student de naam en de lessen per week, voor de mutaties) en worden bij het openen één keer per dag bijgewerkt; op de pagina kies je een map voor de back-up.</p>
+  <h3 class="groep" data-blad="modules">Student</h3>
+  <section class="mod" id="leerlingdash" data-blad="modules">
+    <div class="modkop"><button type="button" class="modnaam" aria-expanded="false" aria-controls="leerlingdash-inhoud"><span>Leerlingoverzicht op de leerlingkaart</span><small>Kaart Overzicht op de leerlingkaart</small></button><label class="switch"><input type="checkbox" data-path="leerlingdash.enabled"><span></span></label></div>
+    <div class="inhoud" id="leerlingdash-inhoud" hidden>
+    <p>Kaart "Overzicht" bovenaan het tabblad Algemeen van een leerling: rooster van vandaag, logboek (ongelezen en recent), taken deze week, openstaande terugkommaatregelen en verjaardag. Gevoed door dezelfde Magister-aanroepen die de leerlingkaart zelf gebruikt; er gaat niets naar buiten.</p>
     </div>
   </section>
-  <section class="mod" id="hoofdmenu" data-blad="modules">
-    <div class="modkop"><button type="button" class="modnaam" aria-expanded="false" aria-controls="hoofdmenu-inhoud"><span>Hoofdmenu aanpassen</span><small>Menu-items rangschikken of verbergen</small></button><label class="switch"><input type="checkbox" data-path="hoofdmenu.enabled"><span></span></label></div>
-    <div class="inhoud" id="hoofdmenu-inhoud" hidden>
-    <p>Onderaan Magisters hoofdmenu staat "Menu aanpassen". Daarmee krijgt elk item pijltjes om het hoger of lager te zetten en een knop om het te verbergen. Verborgen items staan onder het uitklapbare item "Meer" en zijn daar weer zichtbaar te maken. Het geldt ook voor Opleidingen en de Te laat-balie. Zet je deze module uit, dan staat het menu weer zoals Magister het geeft; je keuze blijft bewaard.</p>
+  <section class="mod" id="verzuiminzicht" data-blad="modules">
+    <div class="modkop"><button type="button" class="modnaam" aria-expanded="false" aria-controls="verzuiminzicht-inhoud"><span>Inzicht op de verzuimpagina</span><small>Tabblad Inzicht bij Verzuim</small></button><label class="switch"><input type="checkbox" data-path="verzuiminzicht.enabled"><span></span></label></div>
+    <div class="inhoud" id="verzuiminzicht-inhoud" hidden>
+    <p>Extra tabblad "Inzicht" op de verzuimpagina van een leerling: aanwezigheid per vak, docent, weekdag en lesuur, het verloop per week en wat opvalt. Uit dezelfde registraties en het rooster die Magister zelf voor de leerling ophaalt.</p>
     </div>
   </section>
   <section class="mod" id="jarig" data-blad="modules">
@@ -238,7 +232,13 @@
     <label class="row">Lokaal <input type="text" data-path="cb.lokaal"></label>
     </div>
   </section>
-  <h3 class="groep" data-blad="modules">Gereedschap</h3>
+  <h3 class="groep" data-blad="modules">Magister aanpassen</h3>
+  <section class="mod" id="hoofdmenu" data-blad="modules">
+    <div class="modkop"><button type="button" class="modnaam" aria-expanded="false" aria-controls="hoofdmenu-inhoud"><span>Hoofdmenu aanpassen</span><small>Menu-items rangschikken of verbergen</small></button><label class="switch"><input type="checkbox" data-path="hoofdmenu.enabled"><span></span></label></div>
+    <div class="inhoud" id="hoofdmenu-inhoud" hidden>
+    <p>Onderaan Magisters hoofdmenu staat "Menu aanpassen". Daarmee krijgt elk item pijltjes om het hoger of lager te zetten en een knop om het te verbergen. Verborgen items staan onder het uitklapbare item "Meer" en zijn daar weer zichtbaar te maken. Het geldt ook voor Opleidingen en de Te laat-balie. Zet je deze module uit, dan staat het menu weer zoals Magister het geeft; je keuze blijft bewaard.</p>
+    </div>
+  </section>
   <section class="mod" id="tables" data-blad="modules">
     <div class="modkop"><button type="button" class="modnaam" aria-expanded="false" aria-controls="tables-inhoud"><span>Tabellen</span><small>Tabellen naar Excel, CSV of klembord</small></button><label class="switch"><input type="checkbox" data-path="tables.enabled"><span></span></label></div>
     <div class="inhoud" id="tables-inhoud" hidden>
@@ -280,9 +280,10 @@
     <label class="row">Kant van het handvat
       <select data-path="panel.position"><option value="right">Rechts</option><option value="left">Links</option></select>
     </label>
-    <label class="row">Widgets (volgorde, komma-gescheiden)
-      <input type="text" data-path="panel.widgets" data-type="csv" placeholder="klok, links, notities, export">
+    <label class="row">Onderdelen op Start (volgorde, komma-gescheiden)
+      <input type="text" data-path="panel.widgets" data-type="csv" placeholder="links, notities, export">
     </label>
+    <label class="row"><input type="checkbox" data-path="quickinput.shortcuts"> Sneltoetsen op de pagina (<kbd>Alt</kbd>+<kbd>D</kbd> zijkolom, <kbd>Alt</kbd>+<kbd>T</kbd> licht of donker, <kbd>Alt</kbd>+<kbd>E</kbd> tabellen naar Excel)</label>
     <p>Snelle links</p>
     <div class="links" id="links"></div>
     <button id="addLink">Link toevoegen</button>
@@ -291,7 +292,7 @@
   <section class="mod" id="updates" data-blad="meer">
     <div class="modkop"><button type="button" class="modnaam" aria-expanded="false" aria-controls="updates-inhoud"><span>Updates</span><small>Nieuwe versies ophalen en bijwerken</small></button><label class="switch"><input type="checkbox" data-path="updates.check"><span></span></label></div>
     <div class="inhoud" id="updates-inhoud" hidden>
-    <p>Controleert om de 6 uur bij GitHub of er een nieuwere versie is (<a href="https://github.com/mark-jg/magister-docent/releases" target="_blank" rel="noopener">mark-jg/magister-docent</a>, openbaar; geen token nodig). Er wordt alleen het versienummer en de downloadlink opgehaald; er gaat niets over jou of je Magister-omgeving mee. Bij een nieuwe versie krijgt het extensie-icoon een gele badge en staat in het bedieningspaneel de knop "Nu bijwerken".</p>
+    <p>Controleert om de 6 uur bij GitHub of er een nieuwere versie is (<a href="https://github.com/mark-jg/magister-docent/releases" target="_blank" rel="noopener">mark-jg/magister-docent</a>, openbaar; geen token nodig). Er wordt alleen het versienummer en de downloadlink opgehaald; er gaat niets over jou of je Magister-omgeving mee. Bij een nieuwe versie krijgt het extensie-icoon een gele badge en staat bovenin de zijkolom een melding met de knop Bijwerken.</p>
     <p><strong>Zelf bijwerken.</strong> Kies één keer de map waarin je de extensie hebt uitgepakt (de map met <code>manifest.json</code>). Daarna haalt de extensie bij "Nu bijwerken" de nieuwe versie op, schrijft de bestanden in die map en herlaadt zichzelf. Chrome vraagt bij elke update met één klik om toestemming voor de map. Er wordt niets verwijderd.</p>
     <label class="row"><button id="pickFolder">Extensiemap kiezen</button> <span id="folderName" style="color:var(--muted);font-size:14px"></span> <button id="forgetFolder" hidden>Vergeten</button></label>
     <label class="row"><button id="doUpdate" class="primary" disabled>Nu bijwerken</button> <a href="#" id="manualZip" style="font-size:13px;color:var(--muted)">Handmatig: zip downloaden</a></label>
@@ -304,7 +305,7 @@
     <div class="inhoud" id="developer-inhoud" hidden>
     <p>Hulpmiddelen om de extensie op een Magister-omgeving af te stemmen. Uit voor dagelijks gebruik; aan voor wie meebouwt.</p>
     <div class="dev-only">
-      <p><strong>Inspector</strong> (<kbd>Alt</kbd>+<kbd>I</kbd>): beweeg over een element en klik om de selector te kopiëren; <kbd>H</kbd> verbergt het (Opgeruimde interface), <kbd>C</kbd> laat het meekleuren met het thema, <kbd>R</kbd> maakt een paginarapport zonder persoonsgegevens, <kbd>N</kbd> een netwerkrapport. De Inspector staat ook in het bedieningspaneel en het commandopalet.</p>
+      <p><strong>Inspector</strong> (<kbd>Alt</kbd>+<kbd>I</kbd>): beweeg over een element en klik om de selector te kopiëren; <kbd>H</kbd> verbergt het (Opgeruimde interface), <kbd>C</kbd> laat het meekleuren met het thema, <kbd>R</kbd> maakt een paginarapport zonder persoonsgegevens, <kbd>N</kbd> een netwerkrapport. De Inspector staat ook bij Acties in de zijkolom en in het commandopalet.</p>
       <p>Eigen aanvullingen op het thema: elementen die je via de Inspector liet meekleuren. Eén per regel als <code>rol | selector</code>, rol is achtergrond, vlak, accent of tekst. Regel weghalen = ongedaan maken.</p>
       <textarea id="extraList" placeholder="vlak | div.container > header"></textarea>
       <p style="margin-top:12px">GitHub-token (optioneel): alleen nodig als GitHub de anonieme updatecontrole beperkt (60 aanroepen per uur per adres). Een <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained token</a> met <strong>Contents: Read-only</strong> volstaat. Het token blijft op dit apparaat en gaat alleen naar api.github.com.</p>

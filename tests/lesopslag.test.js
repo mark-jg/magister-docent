@@ -28,7 +28,7 @@ const { DT, modules } = metRegister({ isTop: true, periodes: () => [], taak: (id
   for (let d = new Date(`${van}T09:00:00`); d <= new Date(`${tot}T23:00:00`); d.setDate(d.getDate() + 1)) if (d.getDay() % 6) items.push({ id: `${id}-${d.getTime() / 36e5}`, start: d.toISOString(), einde: new Date(d.getTime() + 36e5).toISOString(), vakken: [{ naam: "Engels" }], onderwijstijd: 1 });
   return { status: 200, json: { items } };
 } });
-const ctx = laad(["content/modules/verzuiminzicht.js", "content/modules/lesopslag.js", "content/modules/lesreg.js"], { DT, window: {}, document: {}, location: { host: "school.magister.net" } }, ["LesOpslag"]);
+const ctx = laad(["content/modules/aanwezig-kern.js", "content/modules/verzuiminzicht.js", "content/modules/lesopslag.js", "content/modules/lesreg.js"], { DT, window: {}, document: {}, location: { host: "school.magister.net" } }, ["LesOpslag"]);
 const O = ctx.uit.LesOpslag, lesreg = modules.lesreg;
 
 test("lessen inpakken en uitpakken: gelijke teksten staan één keer in het bestand", () => {

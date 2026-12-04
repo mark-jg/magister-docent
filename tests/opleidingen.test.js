@@ -3,7 +3,7 @@
 const { test } = require("node:test"), assert = require("node:assert");
 const { laad, kaal } = require("./hulp");
 
-const R = laad("content/modules/opleidingen-reken.js", {}, ["OplReken"]).uit.OplReken;
+const R = laad(["content/modules/aanwezig-kern.js", "content/modules/opleidingen-reken.js"], {}, ["OplReken"]).uit.OplReken;
 
 test("peildatums: de eerste van elke maand zonder augustus, 1 oktober is teldatum, vandaag sluit af", () => {
   const p = R.peildata(new Date(2026, 10, 19), 1);

@@ -1,5 +1,5 @@
 /* Periodes: een keuze "Periode" naast Week / Maand / Jaar in Magisters verzuimoverzichten.
- * De periodes zelf stel je in het zijpaneel in (instellingen: periodes.lijst).
+ * De periodes zelf stel je in de zijkolom in (instellingen: periodes.lijst).
  *
  * - Verzuimpagina van een leerling (att-dk-attendance, tabblad Registraties): Magister haalt de
  *   registraties op voor het gekozen bereik; de lijst en de tellingen gaan dan over de periode.

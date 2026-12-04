@@ -49,7 +49,7 @@ test("zijkolom: het weeknummer is een getal, ook naast de isoWeek van verzuiminz
   const { modules, DT } = metRegister();
   let tekst = "";
   const document = { getElementById: (id) => (id === "kolomDatum" ? { set textContent(v) { tekst = v; } } : null) };
-  const ctx = laad(["sidepanel/paneel.js", "content/modules/verzuiminzicht.js"], { DT, DtKolom: {}, window: {}, document }, ["dtWeekNummer", "isoWeek"]);
+  const ctx = laad(["sidepanel/paneel.js", "content/modules/aanwezig-kern.js", "content/modules/verzuiminzicht.js"], { DT, DtKolom: {}, window: {}, document }, ["dtWeekNummer", "isoWeek"]);
   assert.strictEqual(ctx.uit.dtWeekNummer(new Date(2026, 10, 19)), 47);
   assert.strictEqual(ctx.uit.dtWeekNummer(new Date(2027, 0, 1)), 53, "1 januari 2027 valt in week 53 van 2026");
   assert.deepStrictEqual({ ...ctx.uit.isoWeek(new Date(2027, 0, 1)) }, { y: 2026, w: 53 });
@@ -125,6 +125,41 @@ test("waarnemer: een fout in één module legt de andere niet stil", (t) => {
   p.DT.observe(() => { n++; }, { debounce: 100, poll: 0 });
   p.muteer(); p.tijd(100);
   assert.strictEqual(n, 2);
+});
+
+test("waarnemer: mislukt de eerste ronde, dan blijft er geen volger achter", (t) => {
+  const p = kernMetPagina(t); let n = 0;
+  assert.throws(() => p.DT.observe(() => { n++; throw new Error("stuk bij het starten"); }, { debounce: 100, poll: 1000 }), /stuk bij het starten/);
+  assert.strictEqual(p.waarnemers.length, 0, "de gedeelde MutationObserver is weer weg");
+  p.tijd(5000);
+  assert.strictEqual(n, 1, "geen periodieke ronde meer");
+});
+
+test("opdrachten (sneltoets of knop in de zijkolom): werken zonder Sneller invoeren, en melden het als een onderdeel uit staat", async () => {
+  const DT = kern(), gedaan = [], meldingen = [];
+  DT.toast = (m) => meldingen.push(m);
+  DT.register({ id: "panel", init() {}, toggle: () => gedaan.push("kolom") });
+  DT.register({ id: "theme", init() {}, toggle: () => gedaan.push("thema") });
+  DT.register({ id: "tables", init() {}, exportAll: () => gedaan.push("excel") });
+  DT.register({ id: "melding", init() {}, trigger: () => gedaan.push("mail") });
+  DT.register({ id: "quickinput", init() { throw new Error("hoort niet te starten"); } });
+  DT.settings.quickinput.enabled = false; DT.settings.tables.enabled = false; DT.settings.panel.enabled = false;
+  DT.startAll();
+  assert.strictEqual(DT.opdracht("toggle-theme"), true);
+  assert.strictEqual(DT.opdracht("mail-coach"), true);
+  assert.strictEqual(DT.opdracht("toggle-panel"), true, "de zijkolom openen kan ook als het handvat uit staat");
+  assert.deepStrictEqual(gedaan, ["thema", "mail", "kolom"]);
+  assert.strictEqual(DT.opdracht("export"), false);
+  assert.match(meldingen[0], /Tabellen staat uit/);
+  assert.strictEqual(DT.opdracht("export", { stil: true }), false);
+  assert.strictEqual(meldingen.length, 1, "een frame meldt niets: alleen het hoofdvenster");
+  assert.strictEqual(DT.opdracht("bestaat-niet"), false);
+});
+
+test("opstarten: de sneltoetsen staan in boot.js en niet meer in een module", () => {
+  const { lees } = require("./hulp");
+  assert.match(lees("content/boot.js"), /msg\?\.type !== "command"/);
+  assert.ok(!/"command"|toggle-theme|exportAll/.test(lees("content/modules/quickinput.js")));
 });
 
 test("apiRetry: wacht bij 429 en 503 en probeert opnieuw; andere antwoorden gaan direct terug", async (t) => {

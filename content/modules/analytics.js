@@ -1,0 +1,144 @@
+/* Analytics: één plek voor de overzichten over aanwezigheid en inschrijvingen.
+ *
+ * Magister heeft zelf al een pagina Aanwezigheid; wat de plugin daaraan toevoegt voor wie klassen en opleidingen
+ * volgt (mentoren, coördinatoren, ondersteunend personeel) heet daarom Analytics. Het bestaat uit drie onderdelen,
+ * elk een eigen module die aan of uit kan:
+ *   Dashboard         de aanwezigheid van klassen op tabbladen, met de bespreeklijst op het tabblad Studenten
+ *                     (aanwezigdash.js en dashboard/);
+ *   Lesregistraties   klassen en hele opleidingen over een periode, per student, les, week, vak of docent (lesreg.js);
+ *   Opleidingen       inschrijvingen, verloop en aanwezigheid per opleiding › leerjaar › klas (opleidingen.js).
+ * Dit bestand geeft ze één ingang en één gezicht:
+ *   - één tegel "Analytics" op Magisters pagina Aanwezigheid en één item in het hoofdmenu;
+ *   - dezelfde kop (Analytics) met het kruimelpad Aanwezigheid › Analytics › onderdeel;
+ *   - een wisselaar onder de kop waarmee je van het ene onderdeel naar het andere gaat.
+ * De zijkolom (Acties) en het commandopalet openen Analytics ook via DtAnalytics.open. Het Leaderboard hoort hier
+ * niet bij: dat is een hulpmiddel voor in de les. */
+var DtAnalytics = {
+  NAAM: "Analytics",
+  /* Lijngrafiek met punten: 24 bij 24 voor het hoofdmenu, en in Magisters tweekleurige stijl voor de tegel. */
+  ICOON: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 4v16h16M8 15l3.5-4 3 2.5L19 8"/></svg>`,
+  TEGEL: `<path fill="var(--sl-icon-fill-accent)" d="M64 64h384v384H64z"></path><path fill="var(--sl-icon-fill-default)" d="M48 48h32v384h384v32H48zM150 370l-28-22 92-118 76 60 94-132 30 22-116 162-78-62z"></path>`,
+
+  /* De onderdelen, in de volgorde van de wisselaar.
+   *   open(DT, module)  opent het onderdeel (ook vanaf een andere pagina van Magister);
+   *   sluit(module)     sluit het zonder een stap in de geschiedenis: het volgende onderdeel zet die;
+   *   route(module)     [pagina, extra] voor DT.route, als het onderdeel pas na even wachten zelf zijn route zet. */
+  ONDERDELEN: [
+    { id: "dashboard", module: "aanwezigdash", titel: "Dashboard", tekst: "De aanwezigheid van klassen: overzicht, signaleringen, vakken en docenten, en de bespreeklijst per student",
+      open: (DT, m) => m.open(DT), sluit: (m) => m.sluit(true), route: () => ["aanwezigdash", { tab: typeof Dash !== "undefined" ? Dash.actief : "" }] },
+    { id: "lesreg", module: "lesreg", titel: "Lesregistraties", tekst: "Klassen of hele opleidingen over een periode: per student, les, week, vak of docent",
+      open: (DT, m) => m.open(DT, null), sluit: (m) => m.sluit(true), route: () => ["lesreg", {}] },
+    { id: "opleidingen", module: "opleidingen", titel: "Opleidingen", tekst: "Inschrijvingen, verloop en aanwezigheid per opleiding, leerjaar en klas",
+      open: (DT, m) => m.open(DT), sluit: (m) => m.sluit(true) },
+  ],
+  /* De onderdelen waarvan de module aan staat. */
+  beschikbaar(DT) { return this.ONDERDELEN.filter((o) => DT.actief(o.module)); },
+  laatst() { try { return localStorage.getItem("dt-an-onderdeel") || ""; } catch { return ""; } },
+  onthoud(id) { try { localStorage.setItem("dt-an-onderdeel", id); } catch {} },
+  opAanwezigheid(DT) { return /^#\/aanwezigheid\/?$/.test(DT.route.pad()) && !!document.querySelector("mg-att-tiles"); },
+
+  /* Opent Analytics: het gevraagde onderdeel, anders het laatst gebruikte, anders het eerste dat aan staat. Een
+   * ander onderdeel dat open staat, sluit. Geeft false als er geen onderdeel aan staat. */
+  open(DT, id = "") {
+    const kan = this.beschikbaar(DT);
+    if (!kan.length) { DT.toast("Analytics staat uit. Zet Dashboard, Lesregistraties of Opleidingen aan bij Modules in de zijkolom (Alt+D).", "info", 6000); return false; }
+    const o = kan.find((x) => x.id === id) || kan.find((x) => x.id === this.laatst()) || kan[0];
+    for (const x of this.ONDERDELEN) if (x !== o) { const m = DT.module(x.module); if (m && DT.actief(x.module)) { try { x.sluit(m); } catch (e) { console.warn("[Docent Tools] analytics sluiten", e); } } }
+    this.onthoud(o.id);
+    /* Het adres wijst meteen naar het nieuwe onderdeel. Zo opent het vorige niet opnieuw terwijl het nieuwe nog op
+     * Magister wacht (elk onderdeel kijkt naar de route om na Terug of herladen weer te openen). */
+    if (o.route && this.opAanwezigheid(DT)) { const [p, extra] = o.route(DT.module(o.module)); DT.route.zet(p, extra); }
+    o.open(DT, DT.module(o.module));
+    return true;
+  },
+
+  /* De bespreeklijst voor het teamoverleg: het tabblad Studenten van het dashboard (norm, onder de norm, plannen
+   * van aanpak). Was een los venster; de ingangen van toen komen hier uit. */
+  bespreeklijst(DT) {
+    if (!DT.actief("aanwezigdash")) { DT.toast("De bespreeklijst staat in het dashboard van Analytics. Zet Dashboard aan bij Modules in de zijkolom (Alt+D).", "info", 6000); return false; }
+    if (typeof Dash !== "undefined") Dash.toon("studenten");   // staat de pagina nog niet open, dan opent ze op dit tabblad
+    return this.open(DT, "dashboard");
+  },
+
+  /* Het kruimelpad van een onderdeel: Aanwezigheid (terug) › Analytics › onderdeel. Voor in een dna-page-header. */
+  kruimels(DT, id, terug) {
+    const a = DT.el("a", { href: "#/aanwezigheid", text: "Aanwezigheid" });
+    a.addEventListener("click", (e) => { e.preventDefault(); terug(); });
+    const o = this.ONDERDELEN.find((x) => x.id === id);
+    return [DT.el("dna-breadcrumb", { slot: "breadcrumb" }, a), DT.el("dna-breadcrumb", { slot: "breadcrumb", text: this.NAAM }), DT.el("dna-breadcrumb", { slot: "breadcrumb", text: o ? o.titel : "" })];
+  },
+  /* De wisselaar onder de kop: de onderdelen die aan staan, het huidige gemarkeerd. Staat er maar één aan, dan
+   * is er niets te wisselen en blijft de balk leeg en onzichtbaar. */
+  nav(DT, id) {
+    this.css();
+    const kan = this.beschikbaar(DT), nav = DT.el("nav", { class: "dt-an-nav", "aria-label": "Onderdelen van Analytics" });
+    if (kan.length < 2) { nav.setAttribute("hidden", ""); return nav; }
+    for (const o of kan) {
+      const b = DT.el("button", { type: "button", class: "dt-an-tab", text: o.titel, title: o.tekst, ...(o.id === id ? { "aria-current": "page" } : {}) });
+      if (o.id !== id) b.addEventListener("click", () => this.open(DT, o.id));
+      nav.append(b);
+    }
+    return nav;
+  },
+  /* Het hoofdmenu: staat een onderdeel open, dan is Analytics het actieve item en niet Magisters eigen item van de
+   * pagina eronder (Aanwezigheid). Sluit het onderdeel terwijl Magister op dezelfde pagina blijft, dan krijgt dat
+   * item zijn markering terug; wisselt Magister van pagina, dan zet Magister zelf het nieuwe actieve item. */
+  PAGINAS: "#dt-adp, #dt-lrp, #dt-oplp",
+  markeer() {
+    const ul = document.querySelector("ul.main-menu"), li = ul && ul.querySelector(":scope > #dt-menu-analytics");
+    if (!li) return;
+    if (document.querySelector(this.PAGINAS)) {
+      const ander = ul.querySelector(":scope > li.active:not(#dt-menu-analytics)");
+      if (ander) { this._wasActief = ander.id || ""; ander.classList.remove("active"); }
+      li.classList.add("active");
+    } else if (li.classList.contains("active") || this._wasActief != null) {
+      li.classList.remove("active");
+      /* Magister tekent zijn menu soms opnieuw: het item van toen is dan een ander element, vandaar het id. Op
+       * Aanwezigheid zelf is het altijd Magisters eigen item van die pagina. */
+      const id = /^#\/aanwezigheid(\/|$)/.test(DT.route.pad()) ? "menu-attendance-tiles" : this._wasActief;
+      const terug = id ? [...ul.children].find((x) => x.id === id) : null;
+      if (terug && !ul.querySelector(":scope > li.active")) terug.classList.add("active");
+      this._wasActief = null;
+    }
+  },
+  css() {
+    if (document.getElementById("dt-an-stijl")) return;
+    document.head.appendChild(DT.el("style", { id: "dt-an-stijl", text: `
+      .dt-an-nav { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 2rem 4px; }
+      .dt-an-nav[hidden] { display: none; }
+      .dt-an-tab { font: 600 14px/20px var(--sl-text-typeset-font-family-body, open-sans), sans-serif; padding: 5px 14px; border-radius: 999px; cursor: pointer;
+        border: 1px solid color-mix(in srgb, currentColor 28%, transparent); background: transparent; color: inherit; }
+      .dt-an-tab:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+      .dt-an-tab:focus-visible { outline: 2px solid var(--sl-color-border-focused, #1f97f9); outline-offset: 2px; }
+      .dt-an-tab[aria-current="page"] { background: var(--sl-color-background-accent-blue-bold, #1f6fd0); border-color: transparent; color: #fff; cursor: default; }
+      @media print { .dt-an-nav { display: none; } }
+    ` }));
+  },
+};
+
+/* De ingangen: de tegel op Aanwezigheid en het item in het hoofdmenu. Ze staan er zolang minstens één onderdeel
+ * aan staat. Deze module heeft zelf geen schakelaar. */
+DT.register({
+  id: "analytics",
+  init(DT) {
+    if (!DT.isTop) return;
+    this._stop = DT.observe(() => this.mount(DT), { debounce: 300, poll: 1500 });
+  },
+  destroy() { this._stop && this._stop(); this.weg(); },
+  weg() {
+    document.querySelectorAll("#dt-menu-analytics").forEach((el) => el.remove());
+    try { DT.deepQueryAll("#dt-an-tegel").forEach((el) => el.remove()); } catch {}
+  },
+  mount(DT) {
+    if (!DtAnalytics.beschikbaar(DT).length) return this.weg();
+    const wrap = DT.deepQuery("att-attendance-dashboard")?.shadowRoot?.querySelector(".wrapper");
+    DT.navTegel(wrap, { id: "dt-an-tegel", titel: DtAnalytics.NAAM, tekst: "Dashboard, lesregistraties en opleidingen: de aanwezigheid van klassen in één overzicht", icoon: DtAnalytics.TEGEL, open: () => DtAnalytics.open(DT) });
+    /* Het menu-item staat direct onder Magisters eigen Aanwezigheid. */
+    const li = DT.menuItem({ id: "dt-menu-analytics", titel: DtAnalytics.NAAM, tip: "Analytics (Docent Tools)", icoon: DtAnalytics.ICOON, href: "#/aanwezigheid", klik: () => DtAnalytics.open(DT) });
+    if (!li) return;
+    const tekst = (x) => { const a = [...x.children].find((c) => c.localName === "a"); return a ? (a.querySelector("span.caption") || a).textContent.replace(/\s+/g, " ").trim() : ""; };
+    const hoofd = [...li.parentElement.querySelectorAll(":scope > li")].find((x) => /^aanwezigheid$/i.test(tekst(x)));
+    if (hoofd && hoofd.nextElementSibling !== li) hoofd.after(li);
+    DtAnalytics.markeer();
+  },
+});

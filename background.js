@@ -3,8 +3,7 @@ importScripts("content/defaults.js", "dashboard/data.js");   // data.js: DashOps
 /* ---------- Updates via GitHub Releases ----------
  * Een uitgepakte extensie kan zichzelf niet vervangen. Wat wél kan: periodiek de nieuwste
  * release op GitHub opvragen (alleen het versienummer en de downloadlink, er gaat niets
- * over de gebruiker mee), een badge op het icoon zetten en in de popup een downloadknop
- * en een herlaadknop tonen. Uit te zetten in de instellingen (updates.check).
+ * over de gebruiker mee), een badge op het icoon zetten en in de zijkolom de knop Bijwerken tonen. Uit te zetten in de instellingen (updates.check).
  */
 const REPO = "mark-jg/magister-docent";
 const RELEASES_API = `https://api.github.com/repos/${REPO}/releases/latest`;
@@ -94,7 +93,7 @@ async function checkForUpdate(force = false) {
       if (!repo.ok) {
         throw new Error(token
           ? "het token geeft geen toegang tot deze repo (controleer repo en rechten)"
-          : "GitHub gaf geen toegang tot de repo (tijdelijke limiet of de repo is niet bereikbaar); probeer later opnieuw of vul een GitHub-token in bij Instellingen > Updates");
+          : "GitHub gaf geen toegang tot de repo (tijdelijke limiet of de repo is niet bereikbaar); probeer later opnieuw of vul een GitHub-token in (zijkolom › Meer › Updates)");
       }
       info = { current, latest: null, available: false, page: RELEASES_PAGE, zip: null, zipApi: null, zipName: null, hasToken: Boolean(token), checkedAt: Date.now(), error: null };
     } else if (!res.ok) {
@@ -190,19 +189,23 @@ chrome.runtime.onInstalled.addListener(async ({ reason, previousVersion }) => {
   await chrome.storage.sync.set({ settings: structuredClone(globalThis.DT_DEFAULTS) });
 });
 
-/* ---------- Berichten van popup, instellingen en content ---------- */
+/* ---------- Berichten van de zijkolom, de instellingen en de pagina ---------- */
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   switch (msg?.type) {
     case "zijkolom":   // het handvat of Alt+D op de pagina
       zijkolom(sender.tab?.windowId, { alleenOpenen: msg.alleenOpenen === true });
       return false;
-    case "openPopup":
-      zijkolom(sender.tab?.windowId, { alleenOpenen: true });
-      return false;
     case "dashOpslag":   // het aanwezigheidsdashboard (een pagina binnen Magister) bewaart in de opslag van de extensie
       DashOpslag.voerUit(msg.op, Array.isArray(msg.args) ? msg.args : [])
         .then((r) => sendResponse({ ok: true, r }), (e) => sendResponse({ ok: false, fout: String(e?.message || e) }));
       return true;
+    case "lib": {   // een grote bibliotheek, pas geladen als een functie hem nodig heeft (DT.lib in core.js)
+      const bestand = { xlsx: "lib/xlsx.full.min.js", d3: "lib/d3.min.js" }[msg.naam];
+      if (!bestand || sender.tab?.id == null) { sendResponse({ ok: false, fout: "onbekende bibliotheek" }); return false; }
+      chrome.scripting.executeScript({ target: { tabId: sender.tab.id, frameIds: [sender.frameId ?? 0] }, files: [bestand] })
+        .then(() => sendResponse({ ok: true }), (e) => sendResponse({ ok: false, fout: String(e?.message || e) }));
+      return true;
+    }
     case "openOptions":
       zijkolom(sender.tab?.windowId, { blad: "instellingen", anker: msg.anker || "" });
       return false;
@@ -213,18 +216,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       chrome.storage.local.set({ ghToken: String(msg.token || "").trim() }).then(() => checkForUpdate(true)).then(sendResponse);
       return true;
     case "getDownloadHeaders":
-      // Voor de popup: headers om de zip via de API op te halen (privé repo).
+      // Voor de updater (options/updater.js): headers om de zip via de API op te halen.
       getToken().then((t) => sendResponse(ghHeaders(t, "application/octet-stream")));
       return true;
-    case "reloadExtension":
-      // Laadt de (inmiddels vervangen) bestanden op schijf opnieuw.
-      setTimeout(() => chrome.runtime.reload(), 150);
-      return false;
-    case "openExtensionsPage": {
-      const scheme = /Edg\//.test(navigator.userAgent) ? "edge" : "chrome";
-      chrome.tabs.create({ url: `${scheme}://extensions/?id=${chrome.runtime.id}` });
-      return false;
-    }
   }
   return false;
 });

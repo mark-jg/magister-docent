@@ -13,7 +13,8 @@
     "storage",
     "clipboardWrite",
     "alarms",
-    "sidePanel"
+    "sidePanel",
+    "scripting"
   ],
   "minimum_chrome_version": "116",
   "side_panel": {
@@ -39,8 +40,8 @@
       "matches": [
         "*://*.magister.net/*"
       ],
+      "run_at": "document_idle",
       "js": [
-        "lib/xlsx.full.min.js",
         "content/defaults.js",
         "content/core.js",
         "content/modules/theme-kleur.js",
@@ -53,20 +54,36 @@
         "content/modules/panel.js",
         "content/modules/tables.js",
         "content/modules/quickinput.js",
-        "content/modules/navigation.js",
         "content/modules/aanwezigheid.js",
         "content/modules/ai.js",
         "content/modules/melding.js",
         "content/modules/inspector.js",
         "content/modules/jarig.js",
+        "content/modules/aanwezig-kern.js",
         "content/modules/leerlingdash.js",
-        "content/modules/verzuiminzicht.js",
-        "content/modules/periodes.js",
         "content/modules/aanwezig-lesmomenten.js",
         "content/modules/pseudoniem.js",
         "content/modules/aanwezigexport.js",
+        "content/modules/xlsx-visueel.js",
+        "content/modules/pva-docx.js",
+        "content/modules/magisterforms.js"
+      ],
+      "css": [
+        "content/base.css"
+      ],
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "*://*.magister.net/*"
+      ],
+      "run_at": "document_idle",
+      "js": [
+        "content/modules/navigation.js",
+        "content/modules/verzuiminzicht.js",
+        "content/modules/periodes.js",
+        "content/modules/analytics.js",
         "content/modules/aanwezigdash.js",
-        "lib/d3.min.js",
         "dashboard/calc.js",
         "dashboard/data.js",
         "dashboard/stijl.js",
@@ -81,7 +98,6 @@
         "dashboard/views/weekrooster.js",
         "dashboard/views/studenten.js",
         "dashboard/export.js",
-        "content/modules/xlsx-visueel.js",
         "content/modules/lesopslag.js",
         "content/modules/lesreg.js",
         "content/modules/leaderboard.js",
@@ -90,8 +106,16 @@
         "content/modules/opleidingen-gegevens.js",
         "content/modules/hoofdmenu.js",
         "content/modules/lestools.js",
-        "content/modules/pva-docx.js",
-        "content/modules/magisterforms.js",
+        "content/kolom.js"
+      ],
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "*://*.magister.net/*"
+      ],
+      "run_at": "document_idle",
+      "js": [
         "content/modules/pva.js",
         "content/modules/cb-kern.js",
         "content/modules/cb.js",
@@ -106,13 +130,8 @@
         "content/modules/cb-teksten.js",
         "content/modules/cb-css.js",
         "content/modules/cb-start.js",
-        "content/kolom.js",
         "content/boot.js"
       ],
-      "css": [
-        "content/base.css"
-      ],
-      "run_at": "document_idle",
       "all_frames": true
     },
     {
@@ -130,8 +149,12 @@
   ],
   "web_accessible_resources": [
     {
-      "resources": ["assets/pva/*.docx"],
-      "matches": ["*://*.magister.net/*"]
+      "resources": [
+        "assets/pva/*.docx"
+      ],
+      "matches": [
+        "*://*.magister.net/*"
+      ]
     }
   ],
   "commands": {

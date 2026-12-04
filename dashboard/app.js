@@ -1,6 +1,7 @@
-/* Aanwezigheidsdashboard: de pagina zelf, als subpagina van Aanwezigheid binnen Magister (zoals Lesregistraties en
- * de Te laat-balie). De kop met kruimelpad, de tabbladen, de kaarten en de knoppen zijn Magisters eigen onderdelen
- * (dna-page-header, dna-tabs, dna-card, dna-button); de inhoud staat in een shadow root met de stijl uit stijl.js.
+/* Analytics › Dashboard: de pagina zelf, als subpagina van Aanwezigheid binnen Magister (zoals Lesregistraties en
+ * de Te laat-balie). De kop, het kruimelpad en de wisselaar naar de andere onderdelen komen uit analytics.js. De kop,
+ * de tabbladen, de kaarten en de knoppen zijn Magisters eigen onderdelen (dna-page-header,
+ * dna-tabs, dna-card, dna-button); de inhoud staat in een shadow root met de stijl uit stijl.js.
  * Dit bestand houdt bij welke klassen geladen zijn, welke filters en welk tabblad actief zijn, en tekent de kop, de
  * filterbalk en het gekozen tabblad. De tabbladen staan in views/*.js en melden zich aan met
  * Dash.view({ id, titel, teken(sectie, Dash) }); de berekeningen staan in calc.js, het samenvoegen en bewaren in
@@ -18,7 +19,7 @@ var Dash = (() => {
 
   const D0 = { klassen: [], studenten: [], studentRijen: [], telRijen: [], lesmomenten: [], vervallen: [], controles: [] };
   const Dash = {
-    views: [], pakketten: new Map(), D: D0, p: C.leeg(), actief: "overzicht", inst: { ...DashOpslag.STANDAARD }, bewaard: new Map(), student: null, _memo: new Map(),
+    views: [], pakketten: new Map(), D: D0, p: C.leeg(), actief: "overzicht", inst: { ...DashOpslag.STANDAARD }, bewaard: new Map(), student: null, _memo: new Map(), norm: null, pva: new Map(),
     pagina: null, wortel: null,   // de pagina in Magister (section#dt-adp) en de shadow root met de inhoud
     view(def) { this.views.push(def); },
 
@@ -53,6 +54,24 @@ var Dash = (() => {
 
     naam(sid) { const s = this.D.studenten.find((x) => x.sid === sid); return s ? s.naam : "Onbekend"; },
 
+    /* ---------- bespreeklijst (tabblad Studenten): de norm en de plannen van aanpak ---------- */
+    /* De norm waartegen het tabblad Studenten de aanwezigheid afzet; onthouden in deze browser. */
+    leesNorm() {
+      let v = null; try { v = localStorage.getItem("dt-an-norm"); } catch {}
+      this.norm = v == null || v === "" || isNaN(+v) ? DtAanwezig.NORM : Math.max(0, Math.min(100, Math.round(+v)));
+    },
+    zetNorm(v) {
+      this.norm = v === "" || v == null || isNaN(+v) ? DtAanwezig.NORM : Math.max(0, Math.min(100, Math.round(+v)));
+      try { localStorage.setItem("dt-an-norm", String(this.norm)); } catch {}
+    },
+    /* De plannen van aanpak van de geladen studenten (module Plan van aanpak, in deze browser): alleen het aantal
+     * en de eerstvolgende evaluatie komen in de lijst. Het lezen zelf staat in aanwezig-kern.js. */
+    async laadPva() {
+      const perId = await DtAanwezig.pvaVan(this.D.studenten.map((s) => s.id)), uit = new Map();
+      for (const s of this.D.studenten) { const stand = perId.get(String(s.id)); if (stand) uit.set(s.sid, stand); }
+      this.pva = uit;
+    },
+
     /* ---------- gegevens ---------- */
     async herbouw() {
       this.D = this.pakketten.size ? DashData.bouw([...this.pakketten.values()]) : D0;
@@ -60,6 +79,7 @@ var Dash = (() => {
       if (this.student && !this.D.studenten.some((s) => s.sid === this.student)) this.student = null;
       const o = this.calc.opties(), heeft = (soort, v) => o.some((x) => x.soort === soort && x.waarde === v);
       for (const k of Object.keys(NAMEN)) if (this.p[k] && !heeft(k, this.p[k])) this.p[k] = "";
+      await this.laadPva();
       this.teken();
     },
     async zetKlas(pakket) {
@@ -123,12 +143,11 @@ var Dash = (() => {
       if (this.pagina) return this.pagina;
       if (!document.getElementById("dt-ad-stijl")) document.head.appendChild(h("style", { id: "dt-ad-stijl", text: DashStijlPagina }));
       if (tab && this.views.some((v) => v.id === tab)) this.actief = tab;
-      const kop = h("dna-page-header", { heading: "Aanwezigheidsdashboard" });
+      const kop = h("dna-page-header", { heading: DtAnalytics.NAAM });
       const echt = DT.deepQuery("att-attendance-dashboard")?.shadowRoot?.querySelector("dna-page-header");
       if (!echt || echt.hasAttribute("invert")) kop.setAttribute("invert", "");   // zelfde ondergrond als Magisters eigen kop
-      const terug = h("a", { href: "#/aanwezigheid", text: "Aanwezigheid", onclick: (e) => { e.preventDefault(); opSluit && opSluit(); } });
       this._knopExport = U.knop("Exporteren", () => DashExport.open(), { "aria-haspopup": "dialog" });
-      kop.append(h("dna-breadcrumb", { slot: "breadcrumb" }, terug), h("dna-breadcrumb", { slot: "breadcrumb", text: "Aanwezigheidsdashboard" }),
+      kop.append(...DtAnalytics.kruimels(DT, "dashboard", () => opSluit && opSluit()),
         h("span", { slot: "actions", class: "dt-ad-acties" }, [this._knopExport, U.knop("Klas toevoegen", () => this.klasToevoegen(), { hoofd: true })]));
       /* De tabbladen: Magisters eigen tabbalk. De inhoud (één shadow root) staat steeds in het gekozen tabblad. */
       const tabs = h("dna-tabs", { orientation: "horizontal" }), bar = h("dna-tab-bar", { slot: "tab-bar", orientation: "horizontal" });
@@ -144,7 +163,7 @@ var Dash = (() => {
       this.wortel = U.schaduw(this._host);
       this.wortel.appendChild(this.geraamte());
       this._panelen[this.actief].append(this._host);
-      this.pagina = h("section", { id: "dt-adp", "aria-label": "Aanwezigheidsdashboard" }, [kop, tabs]);
+      this.pagina = h("section", { id: "dt-adp", "aria-label": "Analytics: dashboard" }, [kop, DtAnalytics.nav(DT, "dashboard"), tabs]);
       na.after(this.pagina);
       this.componenten();
       /* Grafieken hertekenen als de breedte verandert (venster, zijkolom of hoofdmenu). */
@@ -157,7 +176,9 @@ var Dash = (() => {
       });
       this._maat.observe(this._host);
       this.toelichting();
+      this.leesNorm();
       await this.laadBewaard();
+      await this.laadPva();
       if (!this.pagina) return null;   // intussen gesloten
       DT.route.zet(ROUTE, { tab: this.actief });
       this.teken();
@@ -405,17 +426,17 @@ var Dash = (() => {
       const l = { stop() { gestopt = true; } };
       opStart && opStart(l);
       const open = () => DT.module("aanwezigdash")?.open(DT);
-      DT.taak("aanwezigdash", { titel: "Aanwezigheidsdashboard", tekst: `${klas} ophalen…`, open, stop: l.stop });
+      DT.taak("aanwezigdash", { titel: "Analytics", tekst: `${klas} ophalen…`, open, stop: l.stop });
       let pakket;
       try {
         pakket = await DT.module("aanwezigdash").haal(DT, { klas, van: van.getTime(), tot: tot.getTime() }, (i, n, tekst) => {
           if (gestopt) throw new Error("afgebroken");
-          DT.taak("aanwezigdash", { titel: "Aanwezigheidsdashboard", tekst: tekst ? `${klas}: ${tekst}` : `${klas}: ${i} van ${n} leerlingen opgehaald`, deel: n ? i / n : 0, open, stop: l.stop });
+          DT.taak("aanwezigdash", { titel: "Analytics", tekst: tekst ? `${klas}: ${tekst}` : `${klas}: ${i} van ${n} leerlingen opgehaald`, deel: n ? i / n : 0, open, stop: l.stop });
           try { opVoortgang && opVoortgang({ i, n, tekst }); } catch {}
         });
       } catch (e) {
         if (gestopt || String(e?.message) === "afgebroken") { DT.taak("aanwezigdash", null); throw new Error("afgebroken"); }
-        DT.taak("aanwezigdash", { titel: "Aanwezigheidsdashboard", tekst: `${klas} ophalen lukte niet: ${e?.message || e}`, fout: true, open });
+        DT.taak("aanwezigdash", { titel: "Analytics", tekst: `${klas} ophalen lukte niet: ${e?.message || e}`, fout: true, open });
         throw e;
       }
       DT.taak("aanwezigdash", null);

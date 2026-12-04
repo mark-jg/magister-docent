@@ -48,7 +48,7 @@ DT.register({
     return list;
   },
 
-  /* Sneltoets of popup: open het controlescherm als deze frame een melding toont. */
+  /* Sneltoets (Alt+M) of de knop Mail coach in de zijkolom: open het controlescherm als deze frame een melding toont. */
   trigger(DT) {
     if (this.isMeldingPage()) return this.open(DT, document);
     if (this.isOverviewPage()) {

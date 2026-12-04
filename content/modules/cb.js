@@ -2,7 +2,7 @@
  *
  * Aan te zetten bij Instellingen › Community builder. Een subpagina van Aanwezigheid, net als Meldingen of
  * Registraties: tegel "Te laat-balie", kruimelpad Aanwezigheid › Te laat-balie, en opgebouwd uit Magisters eigen
- * paginakop, tabbladen, kaarten en knoppen (ook via het zijpaneel te openen). Rekent met de kern van Tardy (cb-kern.js, gegenereerd uit Tardy):
+ * paginakop, tabbladen, kaarten en knoppen (ook via de zijkolom te openen). Rekent met de kern van Tardy (cb-kern.js, gegenereerd uit Tardy):
  * dezelfde soorten, tellingen, het verzuimprotocol met zijn ladders, de meldafspraken en mailteksten.
  *
  * Gegevens: dezelfde gedeelde map als de Tardy-app (OneDrive of Teams), met dezelfde bestanden:
@@ -84,7 +84,7 @@ var DtCb = {
   tegel(DT) {
     const wrap = DT.deepQuery("att-attendance-dashboard")?.shadowRoot?.querySelector(".wrapper");
     if (!wrap) return;
-    /* Na herladen of via het zijpaneel: de balie staat nog open voor deze sessie. */
+    /* Na herladen of via de zijkolom: de balie staat nog open voor deze sessie. */
     let nogOpen = false; try { nogOpen = sessionStorage.getItem("dt-cb-open") === "1"; } catch {}
     if (nogOpen && !this._scherm && /^#\/aanwezigheid\/?$/.test(DT.route.pad()) && document.querySelector("mg-att-tiles")) this.open(DT);
     DT.navTegel(wrap, {

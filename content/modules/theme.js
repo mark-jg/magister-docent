@@ -46,7 +46,7 @@ DT.register({
   /* Alt+T: wisselt tussen licht en donker. Magister heeft alleen zijn eigen, lichte uiterlijk. */
   async toggle(DT) {
     const p = this.preset(DT);
-    if (p.id === "magister") return DT.toast("Het thema Magister heeft geen donkere variant. Kies Minimal, Glass, Paper, Soft of Contrast in het zijpaneel.", "info", 5000);
+    if (p.id === "magister") return DT.toast("Het thema Magister heeft geen donkere variant. Kies Minimal, Glass, Paper, Soft of Contrast bij Uiterlijk in de zijkolom.", "info", 5000);
     const next = p.dark ? "light" : "dark";
     await DT.saveSettings({ theme: { mode: next } });
     DT.toast(`${p.label} · ${next === "dark" ? "donker" : "licht"}`);
@@ -213,6 +213,6 @@ DT.register({
     const list = (DT.settings.theme.extra || []).filter((x) => x.sel !== sel);
     list.push({ sel, role });
     await DT.saveSettings({ theme: { extra: list } });
-    DT.toast(`Kleurt nu mee als ${role}. Ongedaan maken: instellingen > Thema > Eigen aanvullingen`, "ok", 3500);
+    DT.toast(`Kleurt nu mee als ${role}. Ongedaan maken: zijkolom › Meer › Ontwikkelaar, Eigen aanvullingen`, "ok", 3500);
   }
 });

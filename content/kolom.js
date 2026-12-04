@@ -5,13 +5,13 @@
   if (window !== window.top || !globalThis.DT) return;
   const ACTIES = {
     klasExcel: () => DT.module("aanwezigexport")?.klas(DT),
-    bespreeklijst: () => DT.module("aanwezigexport")?.bespreeklijst(DT),
-    lesreg: () => DT.module("lesreg")?.open(DT, null),
-    aanwezigdash: () => DT.module("aanwezigdash")?.open(DT),
+    analytics: () => DtAnalytics.open(DT),
+    bespreeklijst: () => DtAnalytics.bespreeklijst(DT),
+    leaderboard: () => DT.module("leaderboard")?.open(DT),
     cb: () => DT.module("cb")?.open(DT),
     ai: () => DT.module("ai")?.open(DT),
   };
-  const MODULE = { klasExcel: "aanwezigexport", bespreeklijst: "aanwezigexport", lesreg: "lesreg", aanwezigdash: "aanwezigdash", cb: "cb", ai: "ai" };
+  const MODULE = { klasExcel: "aanwezigexport", bespreeklijst: "aanwezigdash", leaderboard: "leaderboard", cb: "cb", ai: "ai" };   // analytics meldt zelf als er niets aan staat
 
   function antwoord(msg) {
     const T = DT.module("tables");
@@ -23,7 +23,7 @@
         return { ok: true, tabellen: (T._tables || []).map((t, i) => ({ naam: T.name(t, i), rijen: Math.max(0, DT.tableToMatrix(t).length - 1) })) };
       }
       case "tabel": {
-        if (!DT.actief("tables")) return { ok: false, fout: "De module Tabelexport staat uit." };
+        if (!DT.actief("tables")) return { ok: false, fout: "Tabellen staat uit. Zet het aan bij Modules." };
         const t = (T._tables || [])[msg.index];
         if (!t || !t.isConnected) return { ok: false, fout: "Deze tabel staat niet meer op de pagina." };
         const naam = T.name(t, msg.index);
@@ -58,7 +58,7 @@
       case "actie": {
         const doe = ACTIES[msg.naam];
         if (!doe) return { ok: false, fout: "Onbekende actie." };
-        if (!DT.actief(MODULE[msg.naam])) return { ok: false, fout: "Dit onderdeel staat uit. Zet het aan bij Modules." };
+        if (MODULE[msg.naam] && !DT.actief(MODULE[msg.naam])) return { ok: false, fout: "Dit onderdeel staat uit. Zet het aan bij Modules." };
         doe();
         return { ok: true };
       }

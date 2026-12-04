@@ -49,7 +49,7 @@ const DtKolom = {
   /* Een tabblad tonen: start, uiterlijk, modules of meer. `anker` is een onderdeel van de instellingen
    * (bijvoorbeeld "updates"): het tabblad waar dat bij hoort wordt gekozen en het onderdeel klapt open. */
   async toon(blad, anker = "") {
-    if (!["start", "uiterlijk", "modules", "meer"].includes(blad)) blad = "meer";   // oude naam "instellingen"
+    if (!["start", "uiterlijk", "modules", "meer"].includes(blad)) blad = "modules";   // "instellingen" (commandopalet, meldingen): zonder onderdeel is dat het tabblad Modules
     let frame = null, sectie = null;
     if (blad !== "start" || anker) {
       frame = await this.instellingen();

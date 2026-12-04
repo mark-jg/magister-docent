@@ -36,7 +36,7 @@ function omgeving() {
       if (!m || m[3]) return { status: 404, json: null };
       return { status: 200, json: { items: m[2] === "afspraken" ? structuredClone(ROOSTER) : regsVan(+m[1]) } };
     } });
-  const ctx = laad(["lib/xlsx.full.min.js", "content/defaults.js", "content/modules/verzuiminzicht.js", "content/modules/aanwezig-lesmomenten.js", "content/modules/aanwezigexport.js"],
+  const ctx = laad(["lib/xlsx.full.min.js", "content/defaults.js", "content/modules/aanwezig-kern.js", "content/modules/verzuiminzicht.js", "content/modules/aanwezig-lesmomenten.js", "content/modules/aanwezigexport.js"],
     { DT, window: {}, document: {}, location: { pathname: "/" }, ArrayBuffer, Uint16Array, Int32Array, Uint32Array, Float64Array, Buffer: undefined }, ["XLSX", "DtLesmomenten", "vzStats"]);
   return { DT, mod: modules.aanwezigexport, toasts, ...ctx.uit };
 }

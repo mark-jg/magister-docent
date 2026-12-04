@@ -287,12 +287,10 @@ Object.assign(DtCb, {
   /* Studenten van een of meer klassen uit Magister in de gedeelde gegevens zetten. */
   async klasToevoegen(DT) {
     const peil = TardyKern.vandaag();
-    let r = await DT.api(`/api/leerlingen/zoeken/filters?q=**&peildatum=${peil}`, { full: true, timeout: 12000 });
-    let klassen = r.status === 200 ? (r.json?.klassen || []) : [];
-    if (!klassen.length) { r = await DT.api(`/api/leerlingen/zoeken/filters?q=**&rol=Docent&peildatum=${peil}`, { full: true, timeout: 12000 }); klassen = r.status === 200 ? (r.json?.klassen || []) : []; }
+    const { klassen } = await DtAanwezig.klassen(DT, { peil });
     if (!klassen.length) return this.melding("Geen klassen gevonden in Magister.", "err");
     const gekozen = new Set();
-    const chips = DT.el("div", { class: "dt-cb-chips" }, klassen.sort((a, b) => a.naam.localeCompare(b.naam, "nl", { numeric: true })).map((k) => {
+    const chips = DT.el("div", { class: "dt-cb-chips" }, klassen.map((k) => {
       const b = DT.el("button", { type: "button", class: "dt-cb-chip", "aria-pressed": "false", text: `${k.naam} (${k.aantal})` });
       b.addEventListener("click", () => { gekozen.has(k.naam) ? gekozen.delete(k.naam) : gekozen.add(k.naam); b.setAttribute("aria-pressed", String(gekozen.has(k.naam))); });
       return b;
@@ -301,11 +299,11 @@ Object.assign(DtCb, {
       [["Annuleren", () => this.sluitModal()], ["Toevoegen", async () => {
         if (!gekozen.size) return;
         this.sluitModal();
-        const velden = ["stamnummer", "naam", "klassen", "emailadres", "KlassenMentor1", "PersoonlijkeMentor1"].map((v) => `&velden=${v}`).join("");
+        const velden = ["stamnummer", "naam", "klassen", "emailadres", "KlassenMentor1", "PersoonlijkeMentor1"];
         let n = 0;
         for (const klas of gekozen) {
-          const z = await DT.api(`/api/leerlingen/zoeken?q=**&top=300&skip=0&peildatum=${peil}&klassen=${encodeURIComponent(klas)}${velden}`, { full: true, timeout: 20000 });
-          for (const x of (z.status === 200 ? z.json?.items || [] : [])) {
+          const z = await DtAanwezig.zoekKlas(DT, klas, { api: (u) => DT.api(u, { full: true, timeout: 20000 }), peil, velden });
+          for (const x of z.items || []) {
             const m = { magisterId: x.id, stamnr: String(x.code ?? ""), roepnaam: x.roepnaam || x.voorletters || "", tussenvoegsel: x.tussenvoegsel || "", achternaam: x.achternaam || "", klas,
               email: x.emailadres || "", klasMentor: x.klassenMentor1 || "", persMentor: x.persoonlijkeMentor1 || "" };
             if (!m.stamnr) continue;

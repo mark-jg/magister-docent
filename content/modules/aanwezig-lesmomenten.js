@@ -345,7 +345,7 @@ var DtLesmomenten = (() => {
       for (const v of check.verschillen) uit.push([`Verschil ${v.kolom}`, `${v.leerlingen} student${v.leerlingen === 1 ? "" : "en"} met een verschil; totaal verschil ${v.totaal > 0 ? "+" : ""}${v.totaal}`]);
     }
     uit.push([""],
-      ["Student", `Pseudoniem: S- plus de eerste ${lengte} tekens van HMAC-SHA256(sleutel, stamnummer). Dezelfde student houdt dezelfde code zolang de sleutel dezelfde is. Terugzoeken kan alleen met de sleutel, in het zijpaneel van Docent Tools (Pseudoniem opzoeken); er bestaat geen lijst van pseudoniem naar naam.`]);
+      ["Student", `Pseudoniem: S- plus de eerste ${lengte} tekens van HMAC-SHA256(sleutel, stamnummer). Dezelfde student houdt dezelfde code zolang de sleutel dezelfde is. Terugzoeken kan alleen met de sleutel, in de zijkolom van Docent Tools (Pseudoniem opzoeken); er bestaat geen lijst van pseudoniem naar naam.`]);
     if (lengte > 6) uit.push(["Langere pseudoniemen", `In deze export kwamen twee studenten op dezelfde 6 tekens uit. Daarom hebben alle pseudoniemen in dit bestand ${lengte} tekens; de eerste 6 zijn gelijk aan die in andere exports.`]);
     if (zonderStam) uit.push(["Zonder stamnummer", `Bij ${zonderStam} student${zonderStam === 1 ? "" : "en"} leverde Magister geen stamnummer; hun pseudoniem is afgeleid van het Magister-nummer en is alleen te vergelijken met exports waarin het stamnummer ook ontbrak.`]);
     if (nietOpgehaald) uit.push(["Niet opgehaald", `Van ${nietOpgehaald} student${nietOpgehaald === 1 ? "" : "en"} waren de gegevens niet op te halen; die ${nietOpgehaald === 1 ? "staat" : "staan"} niet in dit bestand.`]);

@@ -171,7 +171,7 @@ var OplReken = {
   leeg() { return { studenten: 0, zonder: 0, fout: 0, onder: 0, per: {}, weken: {}, dagen: {}, actief: {}, banden: [0, 0, 0, 0] }; },
   maandag(d) { const m = new Date(d.getFullYear(), d.getMonth(), d.getDate()); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); return this.ymd(m); },
   /* Eén student erbij: zijn lessen ([{ begin: Date, cat }], uit vzStats) of null als het ophalen mislukte. */
-  voegStudent(agg, lessen, norm = 80) {
+  voegStudent(agg, lessen, norm = DtAanwezig.NORM) {
     if (!lessen) { agg.fout++; return agg; }
     agg.studenten++;
     let telt = 0, aanwezig = 0;
@@ -186,9 +186,10 @@ var OplReken = {
       if (l.cat !== "VR") { telt++; if (l.cat === "OK" || l.cat === "TL") aanwezig++; }
     }
     if (!telt) { agg.zonder++; return agg; }
-    const pct = 100 * aanwezig / telt;
-    agg.banden[pct < 70 ? 0 : pct < 80 ? 1 : pct < 90 ? 2 : 3]++;
-    if (pct < norm) agg.onder++;
+    /* Hetzelfde hele percentage als op de andere pagina's, zodat "onder de norm" overal dezelfde studenten telt. */
+    const pct = DtAanwezig.pct(aanwezig, telt);
+    agg.banden[DtAanwezig.band(pct, norm)]++;
+    if (DtAanwezig.onderNorm(pct, norm)) agg.onder++;
     return agg;
   },
   /* ---------- studenten per week, uit de lessen ---------- */
@@ -278,7 +279,7 @@ var OplReken = {
   },
   /* De aanwezigheid van een klas over de weken van..tot (maandagen, inclusief), als optelling zoals leeg(). Alleen
    * de studenten die nu in de klas zitten. */
-  aggUit(opslag, van, tot, norm = 80) {
+  aggUit(opslag, van, tot, norm = DtAanwezig.NORM) {
     const agg = this.leeg(), plus = (naar, rij) => { rij.forEach((n, i) => { if (n) naar[this.CATS[i][0]] = (naar[this.CATS[i][0]] || 0) + n; }); };
     for (const st of Object.values(opslag?.studenten || {})) {
       if (!st.nu) continue;
@@ -291,9 +292,9 @@ var OplReken = {
         telt += rij[0] + rij[1] + rij[2] + rij[3] + rij[4] + rij[5]; aanwezig += rij[0] + rij[1];
       }
       if (!telt) { agg.zonder++; continue; }
-      const pct = 100 * aanwezig / telt;
-      agg.banden[pct < 70 ? 0 : pct < 80 ? 1 : pct < 90 ? 2 : 3]++;
-      if (pct < norm) agg.onder++;
+      const pct = DtAanwezig.pct(aanwezig, telt);
+      agg.banden[DtAanwezig.band(pct, norm)]++;
+      if (DtAanwezig.onderNorm(pct, norm)) agg.onder++;
     }
     for (const [w, perDag] of Object.entries(opslag?.dagen || {})) if (w >= van && w <= tot) for (const [dag, rij] of Object.entries(perDag)) plus((agg.dagen[dag] ||= {}), rij);
     return agg;

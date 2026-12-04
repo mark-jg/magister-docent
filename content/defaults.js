@@ -5,7 +5,7 @@ globalThis.DT_DEFAULTS = {
    * kleur: thema | blauw | mca | groen | paars | roze | oranje | rood | grafiet | eigen (dan geldt accent). */
   theme: { enabled: true, preset: "magister", mode: "auto", kleur: "thema", accent: "#1B3A5C", density: "normal", font: "thema", fontScale: 1, radius: "thema", extra: [], agendaKleur: "vak" },
   compact: { enabled: false, hideSelectors: [] },
-  panel: { enabled: true, position: "right", handle: true, widgets: ["klok", "links", "notities", "export"] },
+  panel: { enabled: true, position: "right", handle: true, widgets: ["links", "notities", "export"] },
   tables: { enabled: true, alwaysAsk: false, mode: "hover" },
   quickinput: { enabled: true, shortcuts: true },
   ai: { enabled: true, provider: "claude" },
@@ -23,7 +23,7 @@ globalThis.DT_DEFAULTS = {
    * dat tabblad, en de patronen (in vakcode of vaknaam, hoofdletterongevoelig) voor lessen "op afspraak". */
   aanwezigdash: { enabled: true },
   aanwezigexport: { enabled: true, bladLesmoment: true, bladWeek: true, bladLeerling: false, pseudoniem: true, bladStudent: false, kleinWeg: true, opAfspraak: ["SLBG", "RECOVERY", "Recovery"] },
-  /* Lesregistraties: aanwezigheid van klassen per vak/docent over een periode (zijpaneel › Acties). */
+  /* Lesregistraties: aanwezigheid van klassen per vak/docent over een periode (zijkolom › Acties). */
   lesreg: { enabled: true },
   /* zonderGeoorloofd: ziek en geoorloofd afwezig tellen niet mee in de ranglijst (knop op het leaderboard). */
   leaderboard: { enabled: true, zonderGeoorloofd: false },
@@ -34,8 +34,9 @@ globalThis.DT_DEFAULTS = {
   lestools: { enabled: true },
   /* Plan van aanpak bij Begeleiding › Logboek van een student (SLB). Concepten blijven in deze browser. */
   pva: { enabled: true },
-  /* Community builder: Te laat-balie (Tardy in Magister). Persoonlijke gegevens blijven in de extensie. */
-  cb: { enabled: false, naam: "", paraaf: "", email: "", lokaal: "", zwarting: 3, autoPrint: false, printer: null },
+  /* Te laat-balie (Tardy in Magister). Persoonlijke gegevens blijven in de extensie. berichtenVia: outlook (je
+   * mailprogramma) of magister (een Magister-bericht); autoBijwerken: één keer per dag bijwerken uit Magister. */
+  cb: { enabled: false, naam: "", paraaf: "", email: "", lokaal: "", zwarting: 3, autoPrint: false, printer: null, berichtenVia: "outlook", autoBijwerken: true },
   melding: { enabled: true, coaches: [], to: "", cc: "", name: "", extra: true, afzender: "" },
   links: [
     { label: "Magister Web", url: "https://accounts.magister.net" },
@@ -43,7 +44,7 @@ globalThis.DT_DEFAULTS = {
   ]
 };
 
-/* Thema's en accentkleuren voor de keuzelijsten (zijpaneel en instellingen); de definities zelf staan in
+/* Thema's en accentkleuren voor de keuzelijsten (zijkolom en instellingen); de definities zelf staan in
  * content/modules/theme-themas.js. */
 globalThis.DT_THEMAS_LIST = [
   ["magister", "Magister", "Het origineel, zonder aanpassingen"],
@@ -82,7 +83,8 @@ globalThis.DT_THEMA_MIGRATIE = (t) => {
   return t;
 };
 
-/* Modules met een aan/uit-schakelaar in het bedieningspaneel (popup). */
+/* Alle modules met een aan/uit-schakelaar: [id, naam, omschrijving, kleur]. De schakelaars zelf staan in
+ * options/options.html (tabblad Modules van de zijkolom); tests/manifest.test.js houdt beide lijsten gelijk. */
 globalThis.DT_MODULES_LIST = [
   ["compact", "Opgeruimd", "Verbergt gekozen elementen", "#8E8E93"],
   ["tables", "Tabelexport", "Excel, CSV en kopiëren", "#34C759"],
@@ -94,12 +96,12 @@ globalThis.DT_MODULES_LIST = [
   ["verzuiminzicht", "Inzicht verzuim", "Tabblad op Verzuim", "#AF52DE"],
   ["periodes", "Periodes", "Eigen periodes in verzuimoverzichten", "#5856D6"],
   ["aanwezigexport", "Aanwezigheid naar Excel", "Per leerling en per klas", "#34C759"],
-  ["aanwezigdash", "Aanwezigheidsdashboard", "Klassen, vakken en studenten", "#0A84FF"],
-  ["lesreg", "Lesregistraties", "Klassen per vak of docent", "#30B0C7"],
+  ["aanwezigdash", "Analytics: Dashboard", "Klassen, vakken, studenten en de bespreeklijst", "#0A84FF"],
+  ["lesreg", "Analytics: Lesregistraties", "Klassen per vak of docent", "#30B0C7"],
   ["pva", "Plan van aanpak", "Bij Begeleiding van een student", "#FF9500"],
   ["melding", "Mail bij melding", "Concept naar de coach", "#FF3B30"],
   ["ai", "AI-hulp", "Prompt uit tabel of selectie", "#A2845E"],
-  ["opleidingen", "Opleidingen", "Inschrijvingen en aanwezigheid per opleiding", "#5856D6"],
+  ["opleidingen", "Analytics: Opleidingen", "Inschrijvingen en aanwezigheid per opleiding", "#5856D6"],
   ["hoofdmenu", "Hoofdmenu aanpassen", "Menu-items rangschikken of verbergen", "#8E8E93"],
   ["leaderboard", "Leaderboard", "Meest aanwezig per week", "#FF9500"],
   ["lestools", "Hulpmiddelen in de les", "Stille safari, kaartenpakje, lesbord", "#30B0C7"],

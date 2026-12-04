@@ -1,10 +1,10 @@
-/* De aanwezigheidsberekening (vzStats in content/modules/verzuiminzicht.js). Inzicht, Lesregistraties, de
+/* De aanwezigheidsberekening (vzStats in content/modules/aanwezig-kern.js). Inzicht, Lesregistraties, de
  * ranglijst, de Excel-exports en de Te laat-balie rekenen er allemaal mee. */
 const { test } = require("node:test"), assert = require("node:assert");
 const { laad, metRegister } = require("./hulp");
 
 const { DT, modules } = metRegister({ periodes: () => [], periodeLabel: (p) => `${p.begin.getDate()}-${p.begin.getMonth() + 1} – ${p.einde.getDate()}-${p.einde.getMonth() + 1}` });
-const { vzStats, isoWeek } = laad("content/modules/verzuiminzicht.js", { DT, window: {}, document: {} }, ["vzStats", "isoWeek"]).uit;
+const { vzStats, isoWeek } = laad(["content/modules/aanwezig-kern.js", "content/modules/verzuiminzicht.js"], { DT, window: {}, document: {} }, ["vzStats", "isoWeek"]).uit;
 
 const van = new Date(2026, 10, 16), tot = new Date(2026, 10, 20, 23, 59, 59);
 const les = (id, dag, uur, extra = {}) => ({ id, start: new Date(2026, 10, dag, uur).toISOString(), einde: new Date(2026, 10, dag, uur + 1).toISOString(), vakken: [{ naam: "Engels" }], onderwijstijd: 60, ...extra });
@@ -66,7 +66,7 @@ test("het bereik uit Magisters werkbalk geldt voor het tabblad: week, maand en h
 
 /* De gedeelde bron (vzBron): één keer ophalen, hergebruiken binnen het bereik, en opnieuw met vers. */
 test("gedeelde bron: een bereik binnen een eerder antwoord kost geen nieuwe aanvraag; vers haalt opnieuw op", async () => {
-  const { vzBron } = laad("content/modules/verzuiminzicht.js", { DT, window: {}, document: {} }, ["vzBron"]).uit;
+  const { vzBron } = laad("content/modules/aanwezig-kern.js", { DT, window: {}, document: {} }, ["vzBron"]).uit;
   const urls = [];
   const api = async (u) => { urls.push(u); return { status: 200, json: { items: /verantwoordingen/.test(u) ? [reg(1, 16, 9, "absent", false)] : [les(1, 16, 9), les(2, 17, 9)] } }; };
   const a = await vzBron.haal(7, new Date(2026, 7, 1), new Date(2026, 10, 23), { api });
@@ -84,7 +84,7 @@ test("gedeelde bron: een bereik binnen een eerder antwoord kost geen nieuwe aanv
 });
 
 test("gedeelde bron: een mislukt antwoord wordt niet bewaard en een les buiten het rooster wordt nagezocht", async () => {
-  const { vzBron } = laad("content/modules/verzuiminzicht.js", { DT, window: {}, document: {} }, ["vzBron"]).uit;
+  const { vzBron } = laad("content/modules/aanwezig-kern.js", { DT, window: {}, document: {} }, ["vzBron"]).uit;
   let stuk = true; const urls = [];
   const api = async (u) => {
     urls.push(u);
@@ -103,7 +103,7 @@ test("gedeelde bron: een mislukt antwoord wordt niet bewaard en een les buiten h
 });
 
 test("leerlingoverzicht: de ring geeft hetzelfde cijfer als Inzicht, met huiswerk/materiaal apart per maand", () => {
-  const { aanwezigheid, vzStats: vz } = laad(["content/modules/verzuiminzicht.js", "content/modules/leerlingdash.js"], { DT, window: {}, document: {} }, ["aanwezigheid", "vzStats"]).uit;
+  const { aanwezigheid, vzStats: vz } = laad(["content/modules/aanwezig-kern.js", "content/modules/leerlingdash.js"], { DT, window: {}, document: {} }, ["aanwezigheid", "vzStats"]).uit;
   const rooster = [les(1, 16, 9), les(2, 17, 9), les(3, 18, 9), les(4, 19, 9), les(5, 20, 9, { status: 5 })];
   const regs = [reg(1, 16, 9, "absent", false), reg(2, 17, 9, "vrijstelling", true), reg(3, 18, 9, "huiswerkVergeten", true), reg(4, 19, 9, "teLaat", false)];
   const att = aanwezigheid(regs, rooster, van, tot), T = vz(regs, rooster, van, tot).totaal;
@@ -115,7 +115,7 @@ test("leerlingoverzicht: de ring geeft hetzelfde cijfer als Inzicht, met huiswer
 });
 
 test("gedeelde bron: aanvullen met losse lessen, meeliften op een lopende aanvraag en een vorig schooljaar blijft bewaard", async () => {
-  const { vzBron } = laad("content/modules/verzuiminzicht.js", { DT, window: {}, document: {} }, ["vzBron"]).uit;
+  const { vzBron } = laad("content/modules/aanwezig-kern.js", { DT, window: {}, document: {} }, ["vzBron"]).uit;
   const urls = [];
   const api = async (u) => {
     urls.push(u); await new Promise((r) => setTimeout(r, 5));
@@ -141,7 +141,7 @@ test("gedeelde bron: aanvullen met losse lessen, meeliften op een lopende aanvra
 });
 
 test("gedeelde bron: veel ophalen gaat vlot (twee aanvragen tegelijk) tot Magister om rust vraagt, dan na elkaar", async () => {
-  const { vzBron } = laad("content/modules/verzuiminzicht.js", { DT, window: {}, document: {} }, ["vzBron"]).uit;
+  const { vzBron } = laad("content/modules/aanwezig-kern.js", { DT, window: {}, document: {} }, ["vzBron"]).uit;
   let bezig = 0, top = 0;
   const api = async () => { bezig++; top = Math.max(top, bezig); await new Promise((r) => setTimeout(r, 5)); bezig--; return { status: 200, json: [] }; };
   DT.druk = 0;

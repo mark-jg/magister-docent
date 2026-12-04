@@ -73,7 +73,7 @@
         console.warn("[DT] instellingen bewaren mislukt", e);
         const m = String(e?.message || e);
         try {
-          DT.toast(/QUOTA_BYTES/i.test(m) ? "Instellingen niet bewaard: er staat te veel in (bijvoorbeeld veel links, coaches, periodes of verborgen elementen). Ruim iets op bij Instellingen."
+          DT.toast(/QUOTA_BYTES/i.test(m) ? "Instellingen niet bewaard: er staat te veel in (bijvoorbeeld veel links, coaches, periodes of verborgen elementen). Ruim iets op in de zijkolom."
             : /context invalidated/i.test(m) ? "Instellingen niet bewaard: de extensie is bijgewerkt. Herlaad dit tabblad."
             : /MAX_WRITE/i.test(m) ? "Instellingen niet bewaard: te veel wijzigingen kort na elkaar. Probeer het over een minuut opnieuw."
             : `Instellingen niet bewaard: ${m}`, "err", 8000);
@@ -227,6 +227,28 @@
     /* Staat de module aan en is hij gestart? (DT.module geeft ook uitgeschakelde modules terug.) */
     actief(id) { return !!modules.get(id)?.active; },
 
+    /* Een opdracht uitvoeren: van een sneltoets (via background.js), een knop in de zijkolom of een toets op de
+     * pagina (zie boot.js). Staat het onderdeel uit, dan zegt een melding dat, in plaats van dat er niets gebeurt.
+     * `stil`: geen melding (een opdracht gaat naar alle frames; alleen het hoofdvenster meldt). De zijkolom
+     * openen kan altijd, ook als het handvat uit staat. Geeft terug of de opdracht is uitgevoerd. */
+    opdracht(command, { stil = false } = {}) {
+      const [id, naam, doe] = ({
+        "toggle-panel": ["panel", null, (m) => m.toggle()],
+        "toggle-theme": ["theme", "Het thema", (m) => m.toggle(DT)],
+        export: ["tables", "Tabellen", (m) => m.exportAll(DT)],
+        inspector: ["inspector", "De Inspector", (m) => m.start(DT)],
+        "mail-coach": ["melding", "Mail bij melding", (m) => m.trigger(DT)]
+      })[command] || [];
+      const mod = id ? modules.get(id) : null;
+      if (!mod) return false;
+      if (naam && !mod.active) {
+        if (!stil) DT.toast(`${naam} staat uit. Zet het aan in de zijkolom (Alt+D).`, "info", 4500);
+        return false;
+      }
+      doe(mod);
+      return true;
+    },
+
     sameOrigin(w) { try { return w === window || (!!w && w.location.host === location.host); } catch { return false; } },
 
     /* Dit frame en alle bovenliggende frames op hetzelfde domein, binnenste eerst. */
@@ -252,6 +274,34 @@
       return out;
     },
     deepQuery(selector, root = document) { return DT.deepQueryAll(selector, root)[0] || null; },
+
+    /* Grote bibliotheken laden pas als een functie ze nodig heeft, en dan alleen in het frame dat erom vraagt. Ze
+     * stonden eerst in het manifest en werden zo bij elke pagina in elk frame van Magister geladen (ruim 1 MB),
+     * ook als je nooit iets exporteerde. background.js zet het bestand in dit frame, in dezelfde scope als de
+     * andere content-scripts.
+     *   await DT.lib("xlsx")   SheetJS: Excel-export, en het in- en uitpakken van Word-bestanden (XLSX.CFB)
+     *   await DT.lib("d3")     D3: de grafieken van het dashboard
+     * Geeft true als de bibliotheek er is. Lukt het laden niet, dan volgt een melding en false. */
+    LIBS: { xlsx: () => typeof XLSX !== "undefined", d3: () => typeof d3 !== "undefined" },
+    lib(naam) {
+      const er = this.LIBS[naam];
+      if (!er) return Promise.resolve(false);
+      if (er()) return Promise.resolve(true);
+      this._libs = this._libs || {};
+      if (!this._libs[naam]) this._libs[naam] = (async () => {
+        try {
+          const r = await chrome.runtime.sendMessage({ type: "lib", naam });
+          if (!r?.ok || !er()) throw new Error(r?.fout || "niet geladen");
+          return true;
+        } catch (e) {
+          console.warn(`[Docent Tools] bibliotheek ${naam} laden mislukt`, e);
+          this._libs[naam] = null;   // een volgende keer opnieuw proberen
+          this.toast(`${naam === "d3" ? "De grafieken" : "De export"} laden lukte niet. Herlaad dit tabblad en probeer het opnieuw.`, "err", 6000);
+          return false;
+        }
+      })();
+      return this._libs[naam];
+    },
 
     /* Routes voor de eigen pagina's (Opleidingen, Te laat-balie, Leaderboard, …), zodat Terug en Vooruit in de
      * browser ermee werken en de adresbalk laat zien waar je bent. Magister kent die pagina's niet en zou bij een
@@ -496,8 +546,9 @@
         document.addEventListener("visibilitychange", zichtbaar);
       }
       const iv = w.iv = poll ? setInterval(() => { if (ookVerborgen || !document.hidden) w.run(); }, poll) : null;
-      callback();
-      return () => {
+      /* De eerste keer meteen. Gaat dat mis, dan faalt de module die de volger maakte (startAll vangt dat op), maar
+       * de volger zelf mag niet blijven hangen: anders komt er bij elke wijziging van de instellingen één bij. */
+      const stop = () => {
         waarnemers.delete(w); clearTimeout(w.timer); clearInterval(iv);
         if (!waarnemers.size && waarnemer) {
           waarnemer.disconnect(); waarnemer = null;
@@ -505,6 +556,9 @@
           document.removeEventListener("visibilitychange", zichtbaar);
         }
       };
+      try { callback(); }
+      catch (e) { stop(); throw e; }
+      return stop;
     },
 
     /* Tekst van een cel, inclusief waarden van invoervelden, vinkjes en keuzelijsten. */

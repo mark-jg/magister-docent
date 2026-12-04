@@ -6,7 +6,7 @@
 const globals = require("globals");
 
 const GEDEELD = {
-  DT: "writable", DT_DEFAULTS: "writable", DT_PRESETS_LIST: "writable", DT_MODULES_LIST: "writable", DT_ICONS: "readonly",
+  DT: "writable", DT_DEFAULTS: "writable", DT_MODULES_LIST: "writable", DT_ICONS: "readonly",
   XLSX: "readonly",                       // lib/xlsx.full.min.js
   TardyKern: "writable",                  // modules/cb-kern.js
   LesOpslag: "writable",                  // modules/lesopslag.js
@@ -21,7 +21,8 @@ const GEDEELD = {
   DtDashPak: "writable",                  // modules/aanwezigdash.js
   DashCalc: "writable", DashOpslag: "writable", DashData: "writable", DashStijl: "writable", DashStijlPagina: "writable", DashUI: "writable", Dash: "writable", DashExport: "writable",   // dashboard/*.js
   d3: "readonly",                         // lib/d3.min.js
-  vzStats: "writable", vzLosseLessen: "writable", vzBron: "writable", docentenVan: "writable", isoWeek: "writable",   // modules/verzuiminzicht.js
+  DtAnalytics: "writable",                // modules/analytics.js
+  DtAanwezig: "writable", vzStats: "writable", vzLosseLessen: "writable", vzBron: "writable", docentenVan: "writable", isoWeek: "writable",   // modules/aanwezig-kern.js
   openLeerling: "writable", klasOf: "writable", jarigList: "writable", jarigCardHtml: "writable",   // modules/jarig.js
   dtWeekNummer: "writable",               // sidepanel/paneel.js
   DtKolom: "writable",                    // sidepanel/sidepanel.js

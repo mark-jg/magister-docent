@@ -137,8 +137,8 @@ Object.assign(DT.module("opleidingen"), {
     const werk = klasNamen.filter((k) => vol || this.verouderd(d.jaar[k]));
     if (!werk.length) { if (!auto) DT.toast("Deze klassen zijn vandaag al bijgewerkt.", "info", 3500); return; }
     const sjVan = R.sjStart(), nu = new Date(), pagina = this._pagina, door = () => !this._stopAanw && this._pagina === pagina;
-    const naam = (x) => [x.roepnaam || x.voorletters, x.tussenvoegsel, x.achternaam].filter(Boolean).join(" ");
-    const zoek = async (klas, peil) => DT.lijst(await this.api(`/api/leerlingen/zoeken?q=**&top=300&skip=0&peildatum=${peil}&klassen=${encodeURIComponent(klas)}&velden=stamnummer&velden=naam`));
+    const naam = (x) => DtAanwezig.naam(x);
+    const zoek = async (klas, peil) => (await DtAanwezig.zoekKlas(DT, klas, { api: (u) => this.api(u), peil })).items;
     const totaal = Math.max(1, werk.reduce((n, k) => n + (d.nu[k] || 0), 0)); let klaar = 0, fouten = 0;
     this._aanwBezig = true; this._stopAanw = false; this.teken(DT);
     const opslag = await this.opslag("jaar");
@@ -276,7 +276,7 @@ Object.assign(DT.module("opleidingen"), {
     if (!klas) { await DT.copy(uit.join("\n")); return; }
     this.status("Diagnose mutaties: peildatums…", false, 0, false);
     /* 1. De klas op elke maandag van dit schooljaar. */
-    const zoek = async (peil) => DT.lijst(await kort(`/api/leerlingen/zoeken?q=**&top=300&skip=0&peildatum=${peil}&klassen=${encodeURIComponent(klas)}&velden=stamnummer&velden=naam`)) || null;
+    const zoek = async (peil) => (await DtAanwezig.zoekKlas(DT, klas, { api: kort, peil })).items;
     const vandaag = await zoek(d.vandaag) || [], nuIds = new Set(vandaag.map((l) => String(l.id))), ooit = new Set(nuIds);
     uit.push(`1. Grootste klas op elke maandag (vandaag ${vandaag.length} studenten): aantal / niet meer in de klas / toen nog niet in de klas`);
     const regels = [];

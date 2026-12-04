@@ -81,16 +81,19 @@ var DashExport = (() => {
   const STATUS = { ziek: "Langdurig ziek", stopt: "Gaat stoppen" };   // zelfde namen als DashData.STATUS
   const REG = { aanwezig: "Aanwezig", te_laat: "Te laat", ziek: "Ziek", geoorloofd: "Absent geoorloofd", ongeoorloofd: "Absent ongeoorloofd", uitgestuurd: "Uitgestuurd", vrijgesteld: "Vrijgesteld", vervallen: "Vervallen" };
   /* 2. Per student, met namen en stamnummers: een samenvatting en alle lesmomenten. */
-  function perStudent(D, p, nu = Date.now()) {
+  /* lijst: { norm, pva } van het tabblad Studenten (de bespreeklijst); dan komen daar drie kolommen voor bij. */
+  function perStudent(D, p, nu = Date.now(), lijst = typeof Dash !== "undefined" && Dash.norm != null ? { norm: Dash.norm, pva: Dash.pva } : null) {
     const st = new Map(D.studenten.map((s) => [s.sid, s]));
     const wie = (sid) => { const s = st.get(sid) || {}; return [s.naam || "", s.stam || "", s.status ? STATUS[s.status] + " (telt niet mee op klasniveau)" : ""]; };
     const wieKop = ["Naam", "Stamnummer", "Status"];
     const basis = new Map(C.groepen(C.studentBasis(D.studentRijen, p), (r) => r.sid)), alles = new Map(C.groepen(C.studentAlles(D.studentRijen, p), (r) => r.sid));
-    const som = [[...wieKop, "Klas", "Lessen", "Aanwezig", "Aanwezig %", "Trend (procentpunt)", "Ongeoorloofd", "Ziek", "Geoorloofd", "Te laat", "Ziek na eerdere aanwezigheid", "Meeste uren ongeoorloofd in 4 weken", "Signaleringen"]];
+    const som = [[...wieKop, "Klas", "Lessen", "Aanwezig", "Aanwezig %", "Trend (procentpunt)", "Ongeoorloofd", "Ziek", "Geoorloofd", "Te laat", "Ziek na eerdere aanwezigheid", "Meeste uren ongeoorloofd in 4 weken", "Signaleringen",
+      ...(lijst ? [`Onder de norm (${lijst.norm}%)`, "Plannen van aanpak", "Eerstvolgende evaluatie"] : [])]];
     for (const s of C.studenten(D.studentRijen, p)) {
       const rs = basis.get(s.sid) || [], al = alles.get(s.sid) || [], t = C.telStudent(rs), u = C.ongeoorloofdUren(al).max;
       som.push([...wie(s.sid), s.klas, s.lessen, s.aanwezig, P(s.pct), PT(s.trend), s.ongeoorloofd, s.ziek, t.geoorloofd, s.te_laat, s.ziek_na, u ? R1(u.uren) : 0,
-        C.studentSignalen(rs, al).map((x) => `${C.ERNST[x.ernst]}: ${x.titel}. ${x.tekst}`).join(" | ")]);
+        C.studentSignalen(rs, al).map((x) => `${C.ERNST[x.ernst]}: ${x.titel}. ${x.tekst}`).join(" | "),
+        ...(lijst ? (() => { const plan = lijst.pva?.get(s.sid); return [DtAanwezig.onderNorm(DtAanwezig.pct(s.aanwezig, s.lessen, null), lijst.norm) ? "ja" : "", plan ? plan.aantal : "", plan?.evaluatie ? plan.evaluatie.split("-").reverse().join("-") : ""]; })() : [])]);
     }
     const les = [[...wieKop, "Klas", "Datum", "Week", "Dag", "Begin", "Eind", "Periode", "Vakcode", "Vak", "Docent", "Op afspraak", "Registratie", "Ziek na eerdere aanwezigheid"]];
     for (const r of D.studentRijen) {
@@ -116,7 +119,7 @@ var DashExport = (() => {
     const D = Dash.D, p = Dash.p, kl = D.klassen.filter((k) => inKlas(k, p)).map((k) => k.klas);
     const wat = (kl.length <= 3 ? kl.join("-") : `${kl.length}-klassen`).replace(/[^\w-]+/g, "");
     const d = new Date(), p2 = (n) => String(n).padStart(2, "0");
-    return `Aanwezigheidsdashboard_${wat || "leeg"}_${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}_${staart}.xlsx`;
+    return `Analytics_${wat || "leeg"}_${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}_${staart}.xlsx`;
   }
   function schrijf(bladen, staart) {
     const naam = bestandsnaam(staart);
@@ -148,7 +151,7 @@ var DashExport = (() => {
   }
   function printKop() {
     const D = Dash.D, h = DashUI.h;
-    return h("div", { class: "print-kop" }, [h("b", { text: "Aanwezigheidsdashboard" }),
+    return h("div", { class: "print-kop" }, [h("b", { text: "Analytics: dashboard" }),
       h("div", { text: `Filters: ${Dash.filterTekst()} · Klassen: ${D.klassen.map((k) => k.klas).join(", ")}` }),
       h("div", { text: `Afgedrukt op ${DashUI.nl(Date.now(), true)} · Bron: Magister (${D.klassen.map((k) => `${k.klas} opgehaald ${DashUI.nl(k.opgehaald)}`).join("; ")}), Docent Tools voor Magister ${chrome.runtime.getManifest().version}` })]);
   }
@@ -201,6 +204,7 @@ var DashExport = (() => {
   ];
   async function doe(keuze) {
     const D = Dash.D, p = Dash.p;
+    if ((keuze === "klas" || keuze === "namen") && !(await DT.lib("xlsx"))) return;
     if (keuze === "klas") return schrijf(klasniveau(D, p), "klasniveau");
     if (keuze === "namen") return schrijf(perStudent(D, p), "VERTROUWELIJK");
     print(keuze);

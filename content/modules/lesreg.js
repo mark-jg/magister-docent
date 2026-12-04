@@ -1,6 +1,7 @@
 /* Lesregistraties: aanwezigheid van één of meer klassen, per vak of docent, over een instelbare periode.
  *
- * Aanwezigheid › tegel Lesregistraties (een subpagina zoals het leaderboard), of zijpaneel › Acties › Lesregistraties. Kies klassen (uit Magister) en een periode; per student worden het
+ * Een onderdeel van Analytics (analytics.js: tegel op Aanwezigheid, hoofdmenu, zijkolom en de wisselaar onder de kop).
+ * Kies klassen (uit Magister) en een periode; per student worden het
  * rooster en de registraties opgehaald (dezelfde bron en berekening als Inzicht: vzStats in verzuiminzicht.js).
  * Daarna filter je direct op vak en/of docent en bekijk je:
  *  - Per student: lessen, aanwezig, te laat, gemist, ziek, ongeoorloofd, uitgestuurd en aanwezig %;
@@ -28,29 +29,25 @@ DT.register({
   },
   destroy() {
     this._stop && this._stop(); window.removeEventListener("hashchange", this._hash); this._routeStop && this._routeStop();
-    this.sluit(); DT.deepQueryAll("#dt-lr-tegel").forEach((el) => el.remove());
+    this.sluit();
   },
   /* stil: niets aan de geschiedenis doen (de pagina verdween of het adres wisselde). */
-  sluit(stil = false) { if (!stil && this._dlg && DT.route.nu("lesreg")) DT.route.zet(null); this._bar = null; this._ui = null; this._dlg?.remove(); this._dlg = null; document.querySelectorAll(".dt-lr-open").forEach((el) => el.classList.remove("dt-lr-open")); },
-
-  /* ---------- tegel op Aanwezigheid ---------- */
-  mount(DT) {
-    const wrap = DT.deepQuery("att-attendance-dashboard")?.shadowRoot?.querySelector(".wrapper");
-    if (this._dlg && (!this._dlg.isConnected || !document.querySelector("mg-att-tiles"))) this.sluit(true);
-    /* Na Terug, Vooruit of herladen: de geschiedenis zegt dat Lesregistraties open staat. */
-    if (!this._dlg && Date.now() - (this._opentOp || 0) > 15000 && DT.route.nu("lesreg") && /^#\/aanwezigheid\/?$/.test(DT.route.pad()) && document.querySelector("mg-att-tiles")) this.open(DT, true);
-    let wil = false; try { wil = sessionStorage.getItem("dt-lr-open") === "1"; } catch {}
-    if (wil && document.querySelector("mg-att-tiles") && !this._dlg) { try { sessionStorage.removeItem("dt-lr-open"); } catch {} this.open(DT, true); }
-    DT.navTegel(wrap, {
-      id: "dt-lr-tegel", titel: "Lesregistraties", tekst: "Aanwezigheid van klassen per vak of docent, met export",
-      icoon: `<path fill="var(--sl-icon-fill-accent)" d="M64 96h384v320H64z"></path><path fill="var(--sl-icon-fill-default)" fill-rule="evenodd" d="M48 64h416a32 32 0 0 1 32 32v320a32 32 0 0 1-32 32H48a32 32 0 0 1-32-32V96a32 32 0 0 1 32-32zm16 64v64h96v-64H64zm144 0v64h240v-64H208zM64 240v64h96v-64H64zm144 0v64h240v-64H208zM64 352v64h96v-64H64zm144 0v64h240v-64H208z"></path>`,   // tabel met rijen, in Magisters tweekleurige stijl
-      open: () => this.open(DT, true)
-    });
+  sluit(stil = false) {
+    this._run = (this._run || 0) + 1; this._bezig = false;   // een openen dat nog op Magister wacht, gaat niet door
+    if (!stil && this._dlg && DT.route.nu("lesreg")) DT.route.zet(null); this._bar = null; this._ui = null; this._dlg?.remove(); this._dlg = null; document.querySelectorAll(".dt-lr-open").forEach((el) => el.classList.remove("dt-lr-open"));
   },
 
-  ymd(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; },
-  sj(nu = new Date()) { return new Date(nu.getFullYear() - (nu.getMonth() < 7 ? 1 : 0), 7, 1); },
-  naam(p) { return [p?.roepnaam || p?.voorletters, p?.tussenvoegsel, p?.achternaam].filter(Boolean).join(" "); },
+  /* ---------- openen na Terug, Vooruit, herladen of vanaf een andere pagina (de tegel staat in analytics.js) ---------- */
+  mount(DT) {
+    /* Ook als het adres stil is aangepast en niet meer naar deze pagina wijst. */
+    if (this._dlg && (!this._dlg.isConnected || !document.querySelector("mg-att-tiles") || !DT.route.nu("lesreg"))) this.sluit(true);
+    /* Na Terug, Vooruit of herladen: de geschiedenis zegt dat Lesregistraties open staat. */
+    if (!this._dlg && !this._bezig && Date.now() > (this._nietVoor || 0) && DT.route.nu("lesreg") && /^#\/aanwezigheid\/?$/.test(DT.route.pad()) && document.querySelector("mg-att-tiles")) this.open(DT, true);
+    let wil = false; try { wil = sessionStorage.getItem("dt-lr-open") === "1"; } catch {}
+    if (wil && document.querySelector("mg-att-tiles") && !this._dlg) { try { sessionStorage.removeItem("dt-lr-open"); } catch {} this.open(DT, true); }
+  },
+
+  ymd(d) { return DtAanwezig.ymd(d); },
   tijd(d) { return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; },
   /* Een moment (ms) als "vandaag om 14:02", "gisteren om 09:15" of "20-11-2026 om 14:02". */
   moment(ms) {
@@ -61,39 +58,38 @@ DT.register({
   datum(d) { return `${String(d.getDate()).padStart(2, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}-${d.getFullYear()}`; },
   CAT: { OK: "aanwezig", TL: "te laat", AB_OK: "absent geoorloofd", AB_NO: "absent ongeoorloofd", ZK: "ziek", UI: "uitgestuurd", VR: "vrijgesteld" },
 
+  /* De gedeelde periodes (zonder vorig schooljaar: Magister geeft daarvan geen klassen meer), plus eigen datums.
+   * Een eigen periode heet hier alleen naar haar naam: de datums staan er in de samenvatting al achter. */
   periodes(DT) {
-    const nu = new Date(), sj = this.sj(nu), dag = (n) => new Date(nu.getFullYear(), nu.getMonth(), nu.getDate() - n);
-    const uit = [
-      { key: "jaar", naam: `Dit schooljaar (${sj.getFullYear()}–${sj.getFullYear() + 1})`, van: sj, tot: nu },
-      { key: "4w", naam: "Laatste 4 weken", van: dag(28), tot: nu },
-      { key: "8w", naam: "Laatste 8 weken", van: dag(56), tot: nu },
-      { key: "1w", naam: "Laatste week", van: dag(7), tot: nu },
-    ];
-    for (const p of DT.periodes?.() || []) uit.push({ key: `p:${p.id}`, naam: p.naam, van: p.begin, tot: p.einde < nu ? p.einde : nu });
-    uit.push({ key: "eigen", naam: "Eigen datums…" });
-    return uit;
+    return [...DtAanwezig.periodes(DT).filter((k) => k.key !== "vorig").map((k) => (k.kort ? { ...k, naam: k.kort } : k)), { key: "eigen", naam: "Eigen datums…" }];
   },
 
   /* ---------- venster ---------- */
   async open(DT, pagina = null) {
-    if (this._dlg) return;
-    /* Vanuit het zijpaneel: naar Aanwezigheid en daar de subpagina openen. */
+    if (this._dlg || this._bezig) return;
+    /* Vanuit de zijkolom: naar Aanwezigheid en daar de subpagina openen. */
     if (pagina === null) {
       if (!/^#\/aanwezigheid\/?$/.test(DT.route.pad()) || !document.querySelector("mg-att-tiles")) {
         try { sessionStorage.setItem("dt-lr-open", "1"); } catch {}
         if (!/^#\/aanwezigheid\/?$/.test(DT.route.pad())) location.hash = "#/aanwezigheid";
         return;
       }
-      pagina = true;
     }
-    this._opentOp = Date.now();   // het openen wacht op Magister; mount() probeert het in de tussentijd niet opnieuw
+    /* Het openen wacht op Magister. Zolang het loopt probeert mount() het niet opnieuw; sluit de pagina intussen
+     * (een ander onderdeel van Analytics, Terug), dan bouwt dit openen niets meer. */
+    const run = this._run = (this._run || 0) + 1;
+    this._bezig = true;
+    try { await this.bouw(DT, run); }
+    finally { if (run === this._run) this._bezig = false; }
+  },
+  async bouw(DT, run) {
     this.css();
     const peil = this.ymd(new Date());
-    let r = await DT.api(`/api/leerlingen/zoeken/filters?q=**&peildatum=${peil}`, { full: true, timeout: 12000 });
-    let klassen = r.status === 200 ? (r.json?.klassen || []) : [];
-    if (!klassen.length) { r = await DT.api(`/api/leerlingen/zoeken/filters?q=**&rol=Docent&peildatum=${peil}`, { full: true, timeout: 12000 }); klassen = r.status === 200 ? (r.json?.klassen || []) : []; }
-    if (!klassen.length) return DT.toast("Geen klassen gevonden in Magister.", "err", 5000);
-    klassen.sort((a, b) => String(a.naam).localeCompare(String(b.naam), "nl", { numeric: true }));
+    const { klassen, status: klasStatus } = await DtAanwezig.klassen(DT, { peil });
+    if (run !== this._run) return;
+    /* Zonder klassen blijft de route staan: pas na een kwartminuut een nieuwe poging, niet bij elke ronde van mount(). */
+    if (!klassen.length) this._nietVoor = Date.now() + 15000;
+    if (!klassen.length) return DT.toast(klasStatus === 200 ? "Geen klassen gevonden in Magister." : `De klassen ophalen lukte niet (Magister antwoordde ${klasStatus || "niet"}).`, "err", 5000);
     let bewaard = []; try { bewaard = JSON.parse(localStorage.getItem("dt-lesreg-klassen") || "[]"); } catch {}
     const gekozen = new Set(bewaard.filter((k) => klassen.some((x) => x.naam === k)));
     /* De klassen per opleiding (het begin van de klasnaam, zoals op de pagina Opleidingen): het vakje kiest de hele
@@ -135,6 +131,7 @@ DT.register({
     /* De gedeelde map (dezelfde als de back-up van Opleidingen): daar blijven de lijsten per klas bewaard. */
     const O = LesOpslag;
     let map = window.showDirectoryPicker ? await O.map() : null;
+    if (run !== this._run) return;
     const mapRegel = DT.el("p", { class: "dt-lr-zacht dt-lr-mapregel" });
     const toonMap = () => {
       if (!map) return mapRegel.replaceChildren();
@@ -190,13 +187,11 @@ DT.register({
     /* Dezelfde lijst nog eens, vanuit de samenvatting: aanvullen of volledig controleren. */
     this._opnieuw = (wijze) => { const d = this._data; if (d) draai(d.klassen, d.per.lopend ? { ...d.per, tot: new Date() } : d.per, wijze, d.klasTekst); };
     /* Magisters eigen paginakop met kruimelpad, zoals Meldingen en Registraties (invert als de echte kop dat ook is). */
-    const kop = DT.el("dna-page-header", { heading: "Lesregistraties" });
+    const kop = DT.el("dna-page-header", { heading: DtAnalytics.NAAM });
     const echt = DT.deepQuery("att-attendance-dashboard")?.shadowRoot?.querySelector("dna-page-header");
     if (!echt || echt.hasAttribute("invert")) kop.setAttribute("invert", "");
-    const terug = DT.el("a", { href: "#/aanwezigheid", text: "Aanwezigheid" });
-    terug.addEventListener("click", (e) => { e.preventDefault(); weg(); });
-    kop.append(DT.el("dna-breadcrumb", { slot: "breadcrumb" }, terug), DT.el("dna-breadcrumb", { slot: "breadcrumb", text: "Lesregistraties" }));
-    const pagina_ = DT.el("section", { id: "dt-lrp", class: "dt-lr", "aria-label": "Lesregistraties" }, [kop,
+    kop.append(...DtAnalytics.kruimels(DT, "lesreg", weg));
+    const pagina_ = DT.el("section", { id: "dt-lrp", class: "dt-lr", "aria-label": "Analytics: lesregistraties" }, [kop, DtAnalytics.nav(DT, "lesreg"),
       DT.el("div", { class: "dt-lr-inhoud" }, [
         (kaart = DT.el("dna-card", { class: "dt-lr-kaart" }, [
           DT.el("h2", { text: "Selectie" }),
@@ -260,15 +255,14 @@ DT.register({
    * begint wordt gewoon in haar geheel opgehaald. bron: waar de gegevens van deze lijst vandaan kwamen. */
   async ophalen(DT, klassen, per, voortgang, { map = null, vol = false, vers = false } = {}) {
     const O = LesOpslag, nu = new Date(), peil = this.ymd(nu);
-    const lijst = (x) => (x && x.status === 200 && x.json) ? (Array.isArray(x.json) ? x.json : x.json.items || []) : null;
     const api = (url) => DT.apiRetry(url, { opWachten: () => voortgang(klaar, lln.length, "Even wachten: Magister vraagt om rustiger aan te doen…") });
     const lln = [];
     let klaar = 0;
     for (const klas of klassen) {
       voortgang(0, 1, `Klas ${klas} ophalen…`);
-      const z = await api(`/api/leerlingen/zoeken?q=**&top=300&skip=0&peildatum=${peil}&klassen=${encodeURIComponent(klas)}&velden=stamnummer&velden=naam`);
-      if (!lijst(z)) throw new Error(`klas ${klas} ophalen lukte niet (Magister antwoordde ${z.status === 429 ? "te veel aanvragen" : z.status || "niet"})`);
-      for (const x of lijst(z)) if (!lln.some((l) => l.id === x.id)) lln.push({ id: x.id, naam: this.naam(x), achternaam: x.achternaam || "", stam: String(x.code ?? x.stamnummer ?? ""), klas });
+      const z = await DtAanwezig.zoekKlas(DT, klas, { api, peil });
+      if (!z.items) throw new Error(`klas ${klas} ophalen lukte niet (Magister antwoordde ${z.status === 429 ? "te veel aanvragen" : z.status || "niet"})`);
+      for (const x of z.items) if (!lln.some((l) => l.id === x.id)) lln.push(DtAanwezig.leerling(x, klas));
     }
     lln.sort((a, b) => a.klas.localeCompare(b.klas, "nl", { numeric: true }) || a.achternaam.localeCompare(b.achternaam, "nl"));
     const metMap = !!map && per.van >= new Date(O.sjJaar(nu), 7, 1);
@@ -319,7 +313,7 @@ DT.register({
       g.telt++;
       if (l.cat === "OK" || l.cat === "TL") { g.aanwezig++; if (l.cat === "TL") g.teLaat++; } else { g.afwezig++; if (l.cat === "ZK") g.ziek++; if (l.cat === "AB_OK") g.abOk++; if (l.cat === "AB_NO") g.abNo++; if (l.cat === "UI") g.ui++; }
     }
-    g.pct = g.telt ? Math.round(100 * g.aanwezig / g.telt) : null;
+    g.pct = DtAanwezig.pct(g.aanwezig, g.telt, null);
     return g;
   },
   /* Lesmomenten over studenten heen: zelfde begin, vak en docent. */
@@ -354,7 +348,7 @@ DT.register({
     return [...per.values()].sort((a, b) => a.k.localeCompare(b.k)).map((w) => ({ ...w, ...this.telling(w.lessen) }));
   },
   /* Kleur bij een percentage: zelfde grenzen als de kleurschaal in Excel. */
-  kleur(p) { return p == null ? "var(--lr-lijn)" : p < 70 ? "#e5484d" : p < 80 ? "#f5a524" : p < 90 ? "#9bc53d" : "#2fa36b"; },
+  kleur(p) { return p == null ? "var(--lr-lijn)" : DtAanwezig.kleur(p); },
 
   /* ---------- tonen ---------- */
   teken(DT, doel, status) {
@@ -371,7 +365,7 @@ DT.register({
     const excel = this.knop(DT, "Naar Excel", () => this.excel(DT), false, "klein");
     const kop = (namen) => DT.el("thead", {}, DT.el("tr", {}, namen.map((n) => DT.el("th", { text: n }))));
     const td = (t, c = "") => DT.el("td", { class: c, text: t == null ? "" : String(t) });
-    const pct = (p) => td(p == null ? "—" : `${p}%`, `getal${p != null && p < 80 ? " is-laag" : ""}`);
+    const pct = (p) => td(p == null ? "—" : `${p}%`, `getal${DtAanwezig.onderNorm(p) ? " is-laag" : ""}`);
     /* Balk met percentage (per vak, docent, les) en verdeling per student (aanwezig, te laat, ziek, absent, uitgestuurd). */
     const pctBalk = (p) => { const c = DT.el("td", { class: "dt-lr-balkcel" }); if (p != null) c.append(DT.el("span", { class: "dt-lr-pbalk" }, DT.el("i", { style: `width:${p}%;background:${this.kleur(p)}` })), DT.el("b", { text: `${p}%`, class: p < 80 ? "is-laag" : "" })); else c.textContent = "—"; return c; };
     const SEG = [["aanwezig", "#2fa36b", "aanwezig"], ["teLaat", "#f5a524", "te laat"], ["ziek", "#7b8ea6", "ziek"], ["abOk", "#8fb8e8", "absent geoorloofd"], ["abNo", "#e5484d", "absent ongeoorloofd"], ["ui", "#7b33ff", "uitgestuurd"]];
@@ -413,14 +407,14 @@ DT.register({
     }
     status.textContent = `${d.studenten.length} studenten · ${d.klassen.join(", ")} · ${d.per.naam} · ${totaal.telt} lessen in selectie · ${totaal.pct ?? "—"}% aanwezig`;
     const kpi = (label, waarde, sub = "", kl = "") => DT.el("dna-card", { class: "dt-lr-kpi" }, DT.el("div", { class: "dt-lr-kpi-in" }, [DT.el("small", { text: label }), DT.el("b", { text: waarde, class: kl }), sub ? DT.el("span", { text: sub }) : null].filter(Boolean)));
-    const onder = studenten.filter((x) => x.g.telt && x.g.pct < 80).length;
-    const kl = (p) => p == null ? "" : p < 70 ? "is-rood" : p < 80 ? "is-oranje" : p < 90 ? "is-geel" : "is-groen";
+    const onder = studenten.filter((x) => x.g.telt && DtAanwezig.onderNorm(x.g.pct)).length;
+    const kl = (p) => p == null ? "" : ["is-rood", "is-oranje", "is-geel", "is-groen"][DtAanwezig.band(p)];
     const kpis = DT.el("div", { class: "dt-lr-kpis" }, [
       kpi("Aanwezig", totaal.pct == null ? "—" : `${totaal.pct}%`, `${totaal.aanwezig} van ${totaal.telt} lessen`, kl(totaal.pct)),
       kpi("Te laat", String(totaal.teLaat), totaal.telt ? `${Math.round(100 * totaal.teLaat / totaal.telt)}% van de lessen` : ""),
       kpi("Gemist", String(totaal.afwezig), `waarvan ${totaal.ziek} ziek`),
       kpi("Ongeoorloofd", String(totaal.abNo), "absent zonder geldige reden", totaal.abNo ? "is-rood" : ""),
-      kpi("Onder 80%", `${onder} van ${studenten.filter((x) => x.g.telt).length}`, "studenten", onder ? "is-rood" : ""),
+      kpi(`Onder ${DtAanwezig.NORM}%`, `${onder} van ${studenten.filter((x) => x.g.telt).length}`, "studenten", onder ? "is-rood" : ""),
     ]);
     /* Weergaven als Magister-tabbladen (dna-tabs); het gekozen tabblad blijft staan als je een filter wijzigt. */
     const VIEWS = [["student", "Per student"], ["les", "Per les"], ["week", "Per week"], ["vak", "Per vak"], ["docent", "Per docent"]];
@@ -464,7 +458,7 @@ DT.register({
       DT.el("dna-card", { class: "dt-lr-kaart" }, [kaartkop("Filter", "Ctrl/Cmd-klik om meerdere vakken of docenten te kiezen."),
         DT.el("div", { class: "dt-lr-filters" }, [filterLijst("Vak", vakken, f.vakken), filterLijst("Docent", docenten, f.docenten)])]),
       kpis,
-      grafiek ? DT.el("dna-card", { class: "dt-lr-kaart" }, [kaartkop("Aanwezig per week", "Stippellijn = 80%. Beweeg over een staaf voor de details."), grafiek, legenda]) : null,
+      grafiek ? DT.el("dna-card", { class: "dt-lr-kaart" }, [kaartkop("Aanwezig per week", `Stippellijn = ${DtAanwezig.NORM}%. Beweeg over een staaf voor de details.`), grafiek, legenda]) : null,
       DT.el("dna-card", { class: "dt-lr-kaart" }, [kaartkop("Resultaten", `${d.klassen.join(", ")} · ${d.per.naam}`, excel), grafiek ? null : legenda, tabs,
         DT.el("p", { class: "dt-lr-zacht dt-lr-voetnoot", text: "Aanwezig % = (lessen − gemist) / lessen; te laat telt als aanwezig, vrijstelling telt niet mee (zoals Inzicht)." })]),
     ].filter(Boolean));
@@ -481,7 +475,7 @@ DT.register({
     const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
     svg.setAttribute("viewBox", `0 0 ${B} ${H}`); svg.setAttribute("class", "dt-lr-week"); svg.setAttribute("role", "img"); svg.setAttribute("aria-label", "Aanwezig per week");
     const el = (tag, a, tekst) => { const e = document.createElementNS(ns, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); if (tekst != null) e.textContent = tekst; svg.append(e); return e; };
-    for (const p of [0, 50, 80, 100]) { el("line", { x1: l, x2: B - r, y1: y(p), y2: y(p), class: p === 80 ? "norm" : "lijn" }); el("text", { x: l - 6, y: y(p) + 4, "text-anchor": "end", class: "as" }, `${p}%`); }
+    for (const p of [0, 50, DtAanwezig.NORM, 100]) { el("line", { x1: l, x2: B - r, y1: y(p), y2: y(p), class: p === DtAanwezig.NORM ? "norm" : "lijn" }); el("text", { x: l - 6, y: y(p) + 4, "text-anchor": "end", class: "as" }, `${p}%`); }
     ws.forEach((w, i) => {
       const br = Math.min(bw * 0.64, 56), x = l + i * bw + (bw - br) / 2, p = w.pct ?? 0;
       const rect = el("rect", { x, y: y(p), width: br, height: Math.max(0, y(0) - y(p)), rx: 3, fill: this.kleur(w.pct) });
@@ -493,8 +487,8 @@ DT.register({
   },
 
   /* ---------- Excel ---------- */
-  excel(DT) {
-    if (typeof XLSX === "undefined") return DT.toast("Excel-bibliotheek niet geladen", "err");
+  async excel(DT) {
+    if (!(await DT.lib("xlsx"))) return;
     const d = this._data, f = this._filter, pct = (p) => (p == null ? "" : { t: "n", v: p / 100, z: "0%" });
     const blad = (rijen, breedtes) => { const ws = XLSX.utils.aoa_to_sheet(rijen); ws["!cols"] = breedtes.map((w) => ({ wch: w })); if (rijen.length > 1) ws["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rijen.length - 1, c: rijen[0].length - 1 } }) }; return ws; };
     const wb = XLSX.utils.book_new();

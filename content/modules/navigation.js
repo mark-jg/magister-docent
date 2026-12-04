@@ -46,7 +46,10 @@ DT.register({
     else DT.toast("Zoekveld niet gevonden op deze pagina", "err");
   },
 
-  /* Menu-items uit de zijbalk: hoofditems (level 0) en subitems (level 1). */
+  /* Menu-items uit de zijbalk: hoofditems (level 0) en subitems (level 1), in de volgorde waarin ze op het scherm
+   * staan. "Hoofdmenu aanpassen" laat de items op hun plek en zet de volgorde met de CSS-eigenschap order
+   * (verborgen items krijgen een hoge waarde en komen dus achteraan); Alt+1 t/m 9 volgt zo wat je ziet. De regels
+   * "Meer" en "Menu aanpassen" van Docent Tools zijn geen menu-items. */
   menuItems() {
     const out = [];
     const menu = document.querySelector("ul.main-menu") || document.querySelector("nav.menu");
@@ -60,7 +63,9 @@ DT.register({
       out.push({ id: li.id || label, label, level, href, go: () => a.click() });
       li.querySelectorAll(":scope > ul > li, :scope > div > ul > li").forEach((sub) => visit(sub, level + 1));
     };
-    [...menu.querySelectorAll(":scope > li")].forEach((li) => visit(li, 0));
+    const plek = (li) => Number(li.style?.order) || 0;
+    [...menu.querySelectorAll(":scope > li")].filter((li) => li.id !== "dt-menu-meer" && li.id !== "dt-menu-pas")
+      .map((li, i) => [li, i]).sort((a, b) => plek(a[0]) - plek(b[0]) || a[1] - b[1]).forEach(([li]) => visit(li, 0));
     return out;
   },
 
@@ -71,9 +76,14 @@ DT.register({
       { label: "Tabellen naar Excel", hint: "Alt+E", go: () => DT.module("tables")?.exportAll(DT) },
       { label: "Zoeken (leerling, groep, stamnummer)", hint: "Alt+S", go: () => this.focusSearch(DT) },
       { label: "Naar AI-assistent", hint: "", go: () => DT.module("ai")?.open(DT) },
-      ...(DT.settings.aanwezigdash?.enabled !== false ? [{ label: "Aanwezigheidsdashboard", hint: "", go: () => DT.module("aanwezigdash")?.open(DT) }] : []),
+      /* Analytics en zijn onderdelen, en de hulpmiddelen die een eigen pagina hebben. */
+      ...(typeof DtAnalytics !== "undefined" ? DtAnalytics.beschikbaar(DT).map((o) => ({ label: `Analytics: ${o.titel}`, hint: "", go: () => DtAnalytics.open(DT, o.id) })) : []),
+      ...(typeof DtAnalytics !== "undefined" && DT.actief("aanwezigdash") ? [{ label: "Bespreeklijst", hint: "Analytics › Dashboard › Studenten", go: () => DtAnalytics.bespreeklijst(DT) }] : []),
+      ...(DT.actief("leaderboard") ? [{ label: "Leaderboard", hint: "In de les", go: () => DT.module("leaderboard")?.open(DT) }] : []),
+      ...(DT.actief("cb") ? [{ label: "Te laat-balie", hint: "", go: () => DT.module("cb")?.open(DT) }] : []),
       ...(DT.settings.developer?.enabled ? [{ label: "Inspector", hint: "Alt+I", go: () => DT.module("inspector")?.start(DT) }] : []),
-      { label: "Instellingen", hint: "", go: () => chrome.runtime.sendMessage({ type: "openOptions" }) },
+      ...(DT.actief("hoofdmenu") ? [{ label: "Menu aanpassen", hint: "", go: () => document.querySelector("#dt-menu-pas > a")?.click() }] : []),
+      { label: "Instellingen", hint: "Modules aan- en uitzetten", go: () => chrome.runtime.sendMessage({ type: "openOptions" }) },
       ...(globalThis.DT_THEMAS_LIST || []).map(([id, label, sub]) => ({
         label: `Thema: ${label}`, hint: sub,
         go: () => DT.saveSettings({ theme: { preset: id } })

@@ -4,7 +4,7 @@ const { test } = require("node:test"), assert = require("node:assert");
 const { laad, lees, metRegister, kaal } = require("./hulp");
 
 /* De balie bestaat uit cb.js en de delen cb-*.js (zonder de gegenereerde kern), in manifestvolgorde. */
-const CB_DELEN = JSON.parse(lees("manifest.json")).content_scripts[0].js.filter((f) => /modules\/cb(\.js|-(?!kern))/.test(f));
+const CB_DELEN = JSON.parse(lees("manifest.json")).content_scripts.filter((c) => c.world !== "MAIN").flatMap((c) => c.js).filter((f) => /modules\/cb(\.js|-(?!kern))/.test(f));
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const P = (naam, b, e) => ({ id: b, naam, begin: new Date(b + "T00:00"), einde: new Date(e + "T23:59:59") });
 

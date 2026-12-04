@@ -26,6 +26,11 @@ document.addEventListener("DOMContentLoaded", naarAnker);
 const DEFAULTS = globalThis.DT_DEFAULTS;
 
 let settings;
+/* Paden die hier zijn gewijzigd en nog niet zijn bewaard ("*" = alles, na Terugzetten). Bewaren schrijft alleen
+ * deze paden over de nieuwste opgeslagen instellingen heen. Zo blijft staan wat intussen elders is gewijzigd (op de
+ * pagina zelf: menuvolgorde, verborgen elementen, Alt+T; of in de zijkolom: thema, periodes). Eerder schreef deze
+ * pagina haar hele, bij het openen geladen kopie terug en wiste daarmee zulke wijzigingen. */
+const gewijzigd = new Set();
 const get = (obj, path) => path.split(".").reduce((o, k) => (o ? o[k] : undefined), obj);
 const set = (obj, path, val) => { const ks = path.split("."); const last = ks.pop(); const o = ks.reduce((o, k) => (o[k] ??= {}), obj); o[last] = val; };
 
@@ -49,35 +54,60 @@ function syncDev() {
   const on = settings.developer?.enabled === true;
   document.querySelectorAll(".dev-only").forEach((el) => { el.hidden = !on; });
 }
-async function load() {
-  fillPresets();
-  const stored = (await chrome.storage.sync.get("settings")).settings || {};
-  settings = merge(structuredClone(DEFAULTS), stored);
-  globalThis.DT_THEMA_MIGRATIE(settings.theme);
+/* De opgeslagen instellingen, aangevuld met de standaardwaarden. */
+function metStandaard(stored) {
+  const s = merge(structuredClone(DEFAULTS), stored || {});
+  globalThis.DT_THEMA_MIGRATIE(s.theme);
+  s.melding.coaches ||= [];
+  return s;
+}
+/* De velden vullen uit `settings`. `behalve`: het veld waarin je bezig bent (de cursor blijft staan). */
+function vulVelden(behalve = null) {
   for (const el of document.querySelectorAll("[data-path]")) {
+    if (el === behalve || el.id === "extraList") continue;
     const v = get(settings, el.dataset.path);
     if (el.type === "checkbox") el.checked = v !== false;
     else if (el.dataset.type === "lines") el.value = (v || []).join("\n");
     else if (el.dataset.type === "csv") el.value = (v || []).join(", ");
     else el.value = v ?? "";
   }
+}
+function vulExtra() {
+  document.getElementById("extraList").value = (settings.theme.extra || []).map((x) => `${x.role} | ${x.sel}`).join("\n");
+}
+async function load() {
+  fillPresets();
+  settings = metStandaard((await chrome.storage.sync.get("settings")).settings);
+  vulVelden();
   renderLinks();
   // Oude instelling (één adres + naam) overzetten naar de coachlijst.
-  settings.melding.coaches ||= [];
   if (!settings.melding.coaches.length && settings.melding.to) {
     settings.melding.coaches.push({ name: settings.melding.name || "", email: settings.melding.to });
-    save();
+    save("melding.coaches");
   }
   renderCoaches();
   syncDev();
   syncThema();
-  const ex = document.getElementById("extraList");
-  ex.value = (settings.theme.extra || []).map((x) => `${x.role} | ${x.sel}`).join("\n");
-  ex.oninput = () => {
-    settings.theme.extra = ex.value.split("\n").map((l) => l.split("|")).filter((p) => p.length >= 2).map(([r, ...sel]) => ({ role: r.trim(), sel: sel.join("|").trim() })).filter((x) => x.sel);
-    save();
+  vulExtra();
+  document.getElementById("extraList").oninput = (e) => {
+    settings.theme.extra = e.target.value.split("\n").map((l) => l.split("|")).filter((p) => p.length >= 2).map(([r, ...sel]) => ({ role: r.trim(), sel: sel.join("|").trim() })).filter((x) => x.sel);
+    save("theme.extra");
   };
 }
+/* Instellingen die elders zijn gewijzigd overnemen; wat hier nog op bewaren wacht blijft staan. */
+chrome.storage.onChanged.addListener((wat, gebied) => {
+  if (gebied !== "sync" || !wat.settings || !settings || gewijzigd.has("*")) return;
+  const vers = metStandaard(wat.settings.newValue);
+  for (const pad of gewijzigd) set(vers, pad, get(settings, pad));
+  const anders = (pad) => JSON.stringify(get(vers, pad)) !== JSON.stringify(get(settings, pad));
+  const links = anders("links"), coaches = anders("melding.coaches"), extra = anders("theme.extra");
+  settings = vers;
+  vulVelden(document.activeElement);
+  if (links) renderLinks();
+  if (coaches) renderCoaches();
+  if (extra && document.activeElement?.id !== "extraList") vulExtra();
+  syncDev(); syncThema();
+});
 
 function renderLinks() {
   const host = document.getElementById("links");
@@ -86,9 +116,9 @@ function renderLinks() {
     const label = Object.assign(document.createElement("input"), { type: "text", value: l.label, placeholder: "Naam" });
     const url = Object.assign(document.createElement("input"), { type: "url", value: l.url, placeholder: "https://…" });
     const del = Object.assign(document.createElement("button"), { textContent: "Verwijderen" });
-    label.oninput = () => { settings.links[i].label = label.value; save(); };
-    url.oninput = () => { settings.links[i].url = url.value; save(); };
-    del.onclick = () => { settings.links.splice(i, 1); renderLinks(); save(); };
+    label.oninput = () => { settings.links[i].label = label.value; save("links"); };
+    url.oninput = () => { settings.links[i].url = url.value; save("links"); };
+    del.onclick = () => { settings.links.splice(i, 1); renderLinks(); save("links"); };
     host.append(label, url, del);
   });
 }
@@ -100,9 +130,9 @@ function renderCoaches() {
     const name = Object.assign(document.createElement("input"), { type: "text", value: c.name || "", placeholder: "Naam (voor de aanhef)" });
     const email = Object.assign(document.createElement("input"), { type: "text", value: c.email || "", placeholder: "naam@school.nl" });
     const del = Object.assign(document.createElement("button"), { textContent: "Verwijderen" });
-    name.oninput = () => { settings.melding.coaches[i].name = name.value; save(); };
-    email.oninput = () => { settings.melding.coaches[i].email = email.value.trim(); save(); };
-    del.onclick = () => { settings.melding.coaches.splice(i, 1); renderCoaches(); save(); };
+    name.oninput = () => { settings.melding.coaches[i].name = name.value; save("melding.coaches"); };
+    email.oninput = () => { settings.melding.coaches[i].email = email.value.trim(); save("melding.coaches"); };
+    del.onclick = () => { settings.melding.coaches.splice(i, 1); renderCoaches(); save("melding.coaches"); };
     host.append(name, email, del);
   });
 }
@@ -110,7 +140,8 @@ function renderCoaches() {
 /* Bewaren met een korte vertraging: Chrome staat maar een beperkt aantal schrijfacties per minuut toe, en
  * bij elke toetsaanslag bewaren liep daar tegenaan. Een mislukte opslag blijft zichtbaar in de statusregel. */
 let t, saveTimer, wachtend = false;
-function save() {
+function save(pad) {
+  gewijzigd.add(pad);
   wachtend = true;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(saveNow, 400);
@@ -121,11 +152,20 @@ async function saveNow() {
   wachtend = false;
   const s = document.getElementById("status");
   clearTimeout(t);
+  let paden = [];
   try {
+    /* Alleen wat hier is gewijzigd gaat over de nieuwste opgeslagen instellingen heen. */
+    const vers = metStandaard((await chrome.storage.sync.get("settings")).settings);
+    paden = [...gewijzigd]; gewijzigd.clear();
+    if (!paden.includes("*")) {
+      for (const pad of paden) set(vers, pad, structuredClone(get(settings, pad)));
+      settings = vers;
+    }
     await chrome.storage.sync.set({ settings });
     s.textContent = "Opgeslagen"; s.style.background = ""; s.style.color = "";
     s.classList.add("show"); t = setTimeout(() => s.classList.remove("show"), 1200);
   } catch (e) {
+    for (const pad of paden) gewijzigd.add(pad);   // nog niet bewaard: bij de volgende wijziging opnieuw proberen
     const m = String(e?.message || e);
     s.textContent = /QUOTA_BYTES/i.test(m) ? "Niet opgeslagen: de instellingen zijn te groot voor Chrome. Verwijder iets (links, coaches, periodes, verborgen elementen)."
       : /MAX_WRITE/i.test(m) ? "Niet opgeslagen: te veel wijzigingen kort na elkaar. Wacht een minuut en wijzig nog iets."
@@ -148,16 +188,16 @@ document.addEventListener("input", (e) => {
   else if (el.dataset.type === "csv") v = el.value.split(",").map((s) => s.trim()).filter(Boolean);
   else v = el.value;
   set(settings, el.dataset.path, v);
-  save();
+  save(el.dataset.path);
   if (el.dataset.path === "developer.enabled") syncDev();
   if (el.dataset.path.startsWith("theme.")) syncThema();
 });
 
-document.getElementById("addLink").onclick = () => { settings.links.push({ label: "", url: "" }); renderLinks(); };
-document.getElementById("addCoach").onclick = () => { settings.melding.coaches.push({ name: "", email: "" }); renderCoaches(); document.querySelector("#coaches input:last-of-type")?.focus(); };
+document.getElementById("addLink").onclick = () => { settings.links.push({ label: "", url: "" }); renderLinks(); gewijzigd.add("links"); };
+document.getElementById("addCoach").onclick = () => { settings.melding.coaches.push({ name: "", email: "" }); renderCoaches(); gewijzigd.add("melding.coaches"); document.querySelector("#coaches input:last-of-type")?.focus(); };
 document.getElementById("reset").onclick = async () => {
   if (!confirm("Alle instellingen terugzetten naar standaard?")) return;
-  settings = structuredClone(DEFAULTS); save(); await saveNow(); load();
+  settings = structuredClone(DEFAULTS); save("*"); await saveNow(); load();
 };
 
 document.getElementById("versionLine").textContent = `Versie ${chrome.runtime.getManifest().version}`;
@@ -165,7 +205,7 @@ function showUpdateStatus(info) {
   const out = document.getElementById("updateStatus");
   if (!info) out.textContent = "Controleren mislukt.";
   else if (info.error) out.textContent = `Kon GitHub niet bereiken: ${info.error}.`;
-  else if (info.available) { out.textContent = ""; out.append(`Versie ${info.latest} beschikbaar: `, Object.assign(document.createElement("a"), { href: info.page, target: "_blank", rel: "noopener", textContent: "open het extensiemenu om te downloaden" })); }
+  else if (info.available) { out.textContent = ""; out.append(`Versie ${info.latest} beschikbaar: `, Object.assign(document.createElement("a"), { href: info.page, target: "_blank", rel: "noopener", textContent: "bekijk de release op GitHub" }), ". Bijwerken kan met de knop Nu bijwerken hierboven."); }
   else if (!info.latest) out.textContent = "Toegang in orde, er is nog geen release gepubliceerd.";
   else out.textContent = `Je hebt de nieuwste versie (${info.current}).`;
 }

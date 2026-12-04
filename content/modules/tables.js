@@ -1,6 +1,6 @@
 /* Tabellen: herkent datatabellen (geen kalenders of roosters) en toont bij hover
  * een klein knopje "Exporteren" rechtsboven de tabel, met Excel, CSV, Kopiëren,
- * Naar AI en Kolommen en opties. Het zijpaneel toont alle tabellen van de pagina.
+ * Naar AI en Kolommen en opties. De zijkolom toont alle tabellen van de pagina.
  *
  * Via "Instellen" (of direct bij een export, als "Altijd vragen" aanstaat) kies je:
  *  - welke kolommen meegaan
@@ -155,7 +155,7 @@ DT.register({
 
   closeMenu() { this._menu?.remove(); this._menu = null; this._frame?.classList.remove("dt-show"); },
 
-  /* Lijst voor het zijpaneel. */
+  /* Lijst voor de zijkolom. */
   listInto(DT, host) {
     this.scan(DT);
     host.replaceChildren();
@@ -303,8 +303,8 @@ DT.register({
     });
   },
 
-  toXlsx(DT, entries) {
-    if (typeof XLSX === "undefined") return DT.toast("Excel-bibliotheek niet geladen", "err");
+  async toXlsx(DT, entries) {
+    if (!(await DT.lib("xlsx"))) return;
     const wb = XLSX.utils.book_new(); const used = new Set();
     entries.forEach(([name, rows], idx) => {
       const ws = XLSX.utils.aoa_to_sheet(rows.map((r) => r.map(coerce)));

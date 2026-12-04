@@ -295,7 +295,7 @@ Object.assign(DtCb, {
    * openen en het formulier daar laten openen, met de aanleiding van het signaal. */
   async pvaOpenen(s, st) {
     const K = TardyKern;
-    if (!DT.settings.pva?.enabled) return this.melding("Zet eerst de module Plan van aanpak aan (zijpaneel of instellingen).", "err");
+    if (!DT.settings.pva?.enabled) return this.melding("Plan van aanpak staat uit. Zet het aan bij Modules in de zijkolom.", "err");
     let id = st.magisterId;
     if (!id) { const hit = (await this.zoekMagister(s.stamnr)).find((x) => x.stamnr === String(s.stamnr)); id = hit?.magisterId; if (id) { st.magisterId = id; this.bewaar(); } }
     if (!id) return this.melding("Deze student is niet in Magister gevonden.", "err");

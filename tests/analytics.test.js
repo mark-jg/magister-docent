@@ -1,0 +1,168 @@
+/* Analytics (content/modules/analytics.js): één ingang voor Dashboard, Lesregistraties en Opleidingen, de wisselaar
+ * tussen de onderdelen en de bespreeklijst die in het dashboard is opgegaan. */
+const { test } = require("node:test"), assert = require("node:assert");
+const { laad, lees, kaal } = require("./hulp");
+
+/* Een element dat onthoudt wat erin gaat, genoeg voor DT.el. */
+function el(tag, attrs = {}, kinderen = []) {
+  const e = { tag, attrs: { ...attrs }, kinderen: [].concat(kinderen || []), luisteraars: {},
+    append(...k) { this.kinderen.push(...k); }, setAttribute(k, v) { this.attrs[k] = v; }, addEventListener(soort, f) { this.luisteraars[soort] = f; } };
+  return e;
+}
+
+function omgeving({ aan = ["aanwezigdash", "lesreg", "opleidingen"], pad = "#/aanwezigheid", tegels = true, laatst = null } = {}) {
+  const log = [], toasts = [], opslag = new Map(laatst ? [["dt-an-onderdeel", laatst]] : []);
+  const mod = (id) => ({ open: (...a) => log.push(`open ${id}${a[1] === null ? " (van elders)" : ""}`), sluit: (stil) => log.push(`sluit ${id}${stil ? " stil" : ""}`) });
+  const modules = { aanwezigdash: mod("aanwezigdash"), lesreg: mod("lesreg"), opleidingen: mod("opleidingen") };
+  const DT = { isTop: true, register: (m) => { modules[m.id] = m; }, el, actief: (id) => aan.includes(id), module: (id) => modules[id], toast: (m) => toasts.push(m),
+    route: { pad: () => pad, zet: (p, extra) => log.push(`route ${p} ${JSON.stringify(extra)}`) } };
+  const document = { querySelector: (s) => (s === "mg-att-tiles" && tegels ? {} : null), getElementById: () => ({}), head: { appendChild: () => {} } };
+  const localStorage = { getItem: (k) => opslag.get(k) ?? null, setItem: (k, v) => opslag.set(k, v) };
+  const Dash = { actief: "overzicht", toon(id) { this.actief = id; log.push(`tab ${id}`); } };
+  const A = laad("content/modules/analytics.js", { DT, document, localStorage, Dash }, ["DtAnalytics"]).uit.DtAnalytics;
+  return { A, DT, log, toasts, opslag, modules, Dash };
+}
+
+test("openen: het gevraagde onderdeel, anders het laatst gebruikte, anders het eerste dat aan staat", () => {
+  let o = omgeving();
+  assert.strictEqual(o.A.open(o.DT, "lesreg"), true);
+  assert.deepStrictEqual(o.log, ["sluit aanwezigdash stil", "sluit opleidingen stil", 'route lesreg {}', "open lesreg (van elders)"]);
+  assert.strictEqual(o.opslag.get("dt-an-onderdeel"), "lesreg", "het onderdeel wordt onthouden");
+
+  o = omgeving({ laatst: "opleidingen" });
+  o.A.open(o.DT);
+  assert.strictEqual(o.log.at(-1), "open opleidingen");
+  assert.ok(!o.log.some((x) => x.startsWith("route")), "Opleidingen zet zijn route zelf, meteen bij het openen");
+
+  o = omgeving({ aan: ["lesreg", "opleidingen"], laatst: "dashboard" });
+  o.A.open(o.DT);
+  assert.strictEqual(o.log.at(-1), "open lesreg (van elders)", "het laatst gebruikte staat uit: het eerste dat aan staat");
+  assert.ok(!o.log.includes("sluit aanwezigdash stil"), "een module die uit staat wordt niet aangeraakt");
+});
+
+test("openen: op Aanwezigheid wijst het adres meteen naar het nieuwe onderdeel, elders niet", () => {
+  let o = omgeving();
+  o.Dash.actief = "klassen";
+  o.A.open(o.DT, "dashboard");
+  assert.deepStrictEqual(o.log.slice(-2), ['route aanwezigdash {"tab":"klassen"}', "open aanwezigdash"]);
+
+  o = omgeving({ pad: "#/vandaag", tegels: false });
+  o.A.open(o.DT, "dashboard");
+  assert.ok(!o.log.some((x) => x.startsWith("route")), "vanaf een andere pagina navigeert het onderdeel zelf eerst naar Aanwezigheid");
+  assert.strictEqual(o.log.at(-1), "open aanwezigdash");
+});
+
+test("openen: staat er niets aan, dan een melding en geen pagina", () => {
+  const o = omgeving({ aan: [] });
+  assert.strictEqual(o.A.open(o.DT), false);
+  assert.strictEqual(o.toasts.length, 1); assert.match(o.toasts[0], /Analytics staat uit/);
+  assert.deepStrictEqual(o.log, []);
+});
+
+test("wisselaar: de onderdelen die aan staan, het huidige gemarkeerd; bij één onderdeel geen wisselaar", () => {
+  let o = omgeving({ aan: ["aanwezigdash", "opleidingen"] });
+  const nav = o.A.nav(o.DT, "opleidingen");
+  assert.deepStrictEqual(nav.kinderen.map((k) => [k.attrs.text, k.attrs["aria-current"] || ""]), [["Dashboard", ""], ["Opleidingen", "page"]]);
+  assert.ok(!nav.kinderen[1].luisteraars.click, "het huidige onderdeel is geen knop naar zichzelf");
+  nav.kinderen[0].luisteraars.click();
+  assert.strictEqual(o.log.at(-1), "open aanwezigdash");
+
+  o = omgeving({ aan: ["lesreg"] });
+  const leeg = o.A.nav(o.DT, "lesreg");
+  assert.strictEqual(leeg.kinderen.length, 0); assert.strictEqual(leeg.attrs.hidden, "");
+});
+
+test("kruimelpad: Aanwezigheid (terug) › Analytics › onderdeel", () => {
+  const o = omgeving(); let terug = 0;
+  const k = o.A.kruimels(o.DT, "lesreg", () => terug++);
+  assert.deepStrictEqual(kaal(k.map((x) => x.attrs.text || x.kinderen[0].attrs.text)), ["Aanwezigheid", "Analytics", "Lesregistraties"]);
+  k[0].kinderen[0].luisteraars.click({ preventDefault() {} });
+  assert.strictEqual(terug, 1);
+});
+
+test("bespreeklijst: opent het dashboard op het tabblad Studenten", () => {
+  let o = omgeving();
+  assert.strictEqual(o.A.bespreeklijst(o.DT), true);
+  assert.deepStrictEqual(o.log.filter((x) => !x.startsWith("sluit")), ["tab studenten", 'route aanwezigdash {"tab":"studenten"}', "open aanwezigdash"]);
+
+  o = omgeving({ aan: ["lesreg"] });
+  assert.strictEqual(o.A.bespreeklijst(o.DT), false);
+  assert.match(o.toasts[0], /Zet Dashboard aan/);
+});
+
+test("de onderdelen gebruiken dezelfde kop en hebben geen eigen tegel of menu-item meer", () => {
+  const app = lees("dashboard/app.js"), lr = lees("content/modules/lesreg.js"), opl = lees("content/modules/opleidingen.js"), ad = lees("content/modules/aanwezigdash.js");
+  for (const [naam, bron, id] of [["dashboard", app, "dashboard"], ["lesreg", lr, "lesreg"], ["opleidingen", opl, "opleidingen"]]) {
+    assert.ok(bron.includes("heading: DtAnalytics.NAAM"), `${naam}: de kop heet Analytics`);
+    assert.ok(bron.includes(`DtAnalytics.kruimels(DT, "${id}"`), `${naam}: kruimelpad van Analytics`);
+    assert.ok(bron.includes(`DtAnalytics.nav(DT, "${id}")`), `${naam}: de wisselaar staat onder de kop`);
+  }
+  assert.ok(!/navTegel|menuItem/.test(lr + opl + ad), "tegel en menu-item staan alleen nog in analytics.js");
+  assert.ok(!lees("content/modules/aanwezigexport.js").includes("bespreeklijst(DT)"), "het losse venster van de Bespreeklijst is weg");
+  /* Het Leaderboard hoort niet bij Analytics: eigen tegel, ook in de les. */
+  const A = omgeving().A;
+  assert.deepStrictEqual(kaal(A.ONDERDELEN.map((o) => o.module)), ["aanwezigdash", "lesreg", "opleidingen"]);
+  assert.match(lees("content/modules/leaderboard.js"), /ld-hulpmiddelen \.hulpmiddelen-grid/);
+});
+
+test("Leaderboard vanuit een les: eerst naar Aanwezigheid, daar opent de pagina", () => {
+  const modules = {}, opslag = new Map(), location = { hash: "#/agenda/afspraak/12/hulpmiddelen" };
+  const DT = { register: (m) => { modules[m.id] = m; }, el, settings: {}, route: { pad: () => location.hash, nu: () => null }, deepQuery: () => null };
+  laad(["content/modules/aanwezig-kern.js", "content/modules/leaderboard.js"], { DT, window: {}, document: { querySelector: () => null }, location,
+    sessionStorage: { getItem: (k) => opslag.get(k) ?? null, setItem: (k, v) => opslag.set(k, v), removeItem: (k) => opslag.delete(k) } });
+  const lb = modules.leaderboard;
+  lb.open(DT);
+  assert.strictEqual(location.hash, "#/aanwezigheid");
+  assert.strictEqual(opslag.get("dt-lb-open"), "1", "mount() opent de pagina zodra Aanwezigheid er staat");
+  assert.strictEqual(lb._view, null);
+});
+
+test("hoofdmenu: Analytics is het actieve item zolang een onderdeel open staat", () => {
+  const A = omgeving().A;
+  const klas = (aan = false) => { const s = new Set(aan ? ["active"] : []); return { add: (c) => s.add(c), remove: (c) => s.delete(c), contains: (c) => s.has(c) }; };
+  const an = { id: "dt-menu-analytics", classList: klas(), isConnected: true }, aanw = { id: "menu-attendance-tiles", classList: klas(true), isConnected: true }, vandaag = { id: "menu-vandaag", classList: klas(), isConnected: true };
+  let open = true;
+  let pad = "#/aanwezigheid";
+  const ul = { get children() { return [aanw, vandaag, an]; }, querySelector: (s) => (s.includes("li.active") ? [aanw, vandaag, ...(s.includes(":not(") ? [] : [an])].find((x) => x.classList.contains("active")) || null : an) };
+  const doc = { querySelector: (s) => (s === "ul.main-menu" ? ul : s === A.PAGINAS ? (open ? {} : null) : null) };
+  const B = laad("content/modules/analytics.js", { DT: { register() {}, route: { pad: () => pad } }, document: doc }, ["DtAnalytics"]).uit.DtAnalytics;
+  const stand = () => [an, aanw, vandaag].filter((x) => x.classList.contains("active")).map((x) => x.id);
+  B.markeer();
+  assert.deepStrictEqual(stand(), ["dt-menu-analytics"], "Magisters Aanwezigheid is niet meer het actieve item");
+  open = false; B.markeer();
+  assert.deepStrictEqual(stand(), ["menu-attendance-tiles"], "gesloten op dezelfde pagina: Magisters item krijgt zijn markering terug");
+  /* Magister tekende het menu opnieuw en het item verloor zijn markering zonder ons: op Aanwezigheid komt ze toch terug. */
+  open = true; B.markeer(); B._wasActief = null; open = false; B.markeer();
+  assert.deepStrictEqual(stand(), ["menu-attendance-tiles"]);
+  open = true; B.markeer(); open = false; pad = "#/vandaag"; aanw.classList.remove("active"); vandaag.classList.add("active"); B.markeer();
+  assert.deepStrictEqual(stand(), ["menu-vandaag"], "Magister wisselde zelf van pagina: daar blijven we af");
+  B.markeer();
+  assert.deepStrictEqual(stand(), ["menu-vandaag"]);
+});
+
+test("Lesregistraties: na Terug meteen weer open, en een openen dat nog wacht bouwt niets na sluiten", async () => {
+  const modules = {}; const route = { p: "lesreg" }, los = [];
+  const tiles = { parentElement: null };
+  const DT = { isTop: true, register: (m) => { modules[m.id] = m; }, el, toast: () => {}, route: { pad: () => "#/aanwezigheid", nu: (p) => (route && route.p === p ? route : null), zet: () => {} } };
+  const document = { querySelector: (s) => (s === "mg-att-tiles" ? tiles : null), querySelectorAll: () => [], getElementById: () => ({}), head: { appendChild: () => {} } };
+  let gevraagd = 0;
+  const DtAanwezig = { klassen: () => { gevraagd++; return new Promise((r) => los.push(r)); }, ymd: () => "2026-12-03" };
+  laad("content/modules/lesreg.js", { DT, document, DtAanwezig, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} }, localStorage: { getItem: () => null, setItem() {} }, window: {}, location: { hash: "#/aanwezigheid" } });
+  const L = modules.lesreg;
+  L.css = () => {}; L.ymd = () => "2026-12-03";
+  L.mount(DT);
+  assert.strictEqual(gevraagd, 1, "de route zegt Lesregistraties: het opent");
+  L.mount(DT); L.open(DT, null);
+  assert.strictEqual(gevraagd, 1, "zolang het openen loopt komt er geen tweede bij");
+  L.sluit(true);   // een ander onderdeel van Analytics
+  L.mount(DT);
+  assert.strictEqual(gevraagd, 2, "na sluiten en Terug opent het meteen opnieuw, zonder wachttijd");
+  los[0]({ klassen: [], status: 200 });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.ok(!L._nietVoor && L._bezig, "het afgebroken openen meldt niets; het tweede loopt nog");
+  los[1]({ klassen: [], status: 200 });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.ok(L._nietVoor > Date.now() && !L._bezig, "geen klassen: pas na een wachttijd een nieuwe poging");
+  L.mount(DT);
+  assert.strictEqual(gevraagd, 2);
+});

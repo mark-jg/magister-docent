@@ -1,4 +1,4 @@
-/* Stabiele pseudoniemen voor studenten (aanwezigexport.js, het zijpaneel en de instellingenpagina).
+/* Stabiele pseudoniemen voor studenten (aanwezigexport.js, de zijkolom en de instellingenpagina).
  *
  * Het pseudoniem van een student is "S-" plus de eerste 6 tekens (hex, hoofdletters) van
  * HMAC-SHA256(sleutel, stamnummer). Dezelfde sleutel geeft over alle exports dezelfde code; zonder de sleutel is

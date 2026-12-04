@@ -4,7 +4,7 @@ const { test } = require("node:test"), assert = require("node:assert");
 const { laad, metRegister, kaal } = require("./hulp");
 
 const { modules, DT } = metRegister();
-laad("content/modules/leaderboard.js", { DT, window: {}, document: {} });
+laad(["content/modules/aanwezig-kern.js", "content/modules/leaderboard.js"], { DT, window: {}, document: {} });
 const lb = modules.leaderboard;
 /* telt = lessen die meetellen, afwezig = alle gemiste lessen (ongeoorloofd, geoorloofd, ziek, uitgestuurd) */
 const rij = (naam, telt, per, teLaat = 0) => ({ l: { id: naam, naam }, T: { telt, teLaat, afwezig: (per.AB_NO || 0) + (per.AB_OK || 0) + (per.ZK || 0) + (per.UI || 0), per } });

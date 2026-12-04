@@ -626,7 +626,7 @@ DT.register({
       const knop = (t, fn) => { const b = DT.el("button", { type: "button", class: "dt-pva-link", text: t }); b.addEventListener("click", fn); return b; };
       return DT.el("div", { class: "dt-pva-profielrij" }, [DT.el("span", {}, [DT.el("b", { text: naam }), DT.el("small", { text: ` ${huidig ? `eigen sjabloon: ${huidig.naam}` : "standaard-Word"}` })]),
         DT.el("span", { class: "dt-pva-acties" }, [kies,
-          knop("Voorbeeldsjabloon downloaden", () => this.bestand(`Sjabloon_${naam.replace(/[^\p{L}\p{N}]+/gu, "_")}.docx`, PvaDocx.standaardSjabloon(pr, k), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")),
+          knop("Voorbeeldsjabloon downloaden", async () => (await DT.lib("xlsx")) && this.bestand(`Sjabloon_${naam.replace(/[^\p{L}\p{N}]+/gu, "_")}.docx`, PvaDocx.standaardSjabloon(pr, k), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")),
           knop(huidig ? "Ander sjabloon…" : "Eigen sjabloon kiezen…", () => kies.click()),
           huidig ? knop("Standaard gebruiken", async () => { delete pr.sjablonen[k]; await bewaar(); this.profielEditor(DT, pr); }) : null].filter(Boolean))]);
     };
@@ -717,6 +717,7 @@ DT.register({
     return Object.assign({}, p, { leerlijnen: ll, vakken, datumTekst: this.lang(p.datum), evaluaties: (p.evaluaties || []).map((e) => Object.assign({}, e, { datumTekst: this.lang(e.datum) })) });
   },
   async bytes(p) {
+    if (!(await DT.lib("xlsx"))) throw new Error("de bibliotheek voor Word-bestanden is niet geladen");
     const pr = (await this.profielen()).find((x) => x.id === p.profielId) || this._pr || (await this.profiel());
     const eigen = pr.sjablonen?.[p.soort];
     if (eigen?.base64) {

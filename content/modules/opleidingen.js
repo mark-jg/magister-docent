@@ -1,7 +1,7 @@
 /* Opleidingen: overzicht van de school per opleiding, leerjaar en klas.
  *
- * Eigen item "Opleidingen" onderaan Magisters hoofdmenu. De pagina ligt over het werkvlak van Magister (het menu
- * blijft staan) en sluit zodra je een ander menu-item kiest.
+ * Een onderdeel van Analytics (analytics.js: tegel, hoofdmenu en de wisselaar onder de kop). De pagina ligt over het
+ * werkvlak van Magister (het menu blijft staan) en sluit zodra je een ander menu-item kiest.
  *  - Inschrijvingen: hoeveel studenten per opleiding › leerjaar › klas, uitklapbaar, met het verloop over de
  *    schooljaren (de eerste van elke maand; 1 oktober is de landelijke teldatum) als grafiek.
  *  - Aanwezigheid: per klas, leerjaar en opleiding het aandeel aanwezig, te laat, ziek, absent (geoorloofd en
@@ -20,7 +20,6 @@
 DT.register({
   id: "opleidingen",
   _pagina: null, _run: 0, _d: null, _jaren: 0, _per: "4w", _weergave: "opleiding",
-  ICOON: `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 3 1 9l11 6 9-4.9V17h2V9L12 3zM5 13.2V17c0 1.7 3.1 3 7 3s7-1.3 7-3v-3.8l-7 3.8-7-3.8z"/></svg>`,
 
   init(DT) {
     if (!DT.isTop) return;
@@ -38,7 +37,7 @@ DT.register({
   destroy() {
     this._stop && this._stop(); window.removeEventListener("hashchange", this._hash); this._routeStop && this._routeStop();
     document.removeEventListener("dt:map", this._mapEvt);
-    this.sluit(); document.querySelectorAll("#dt-menu-opleidingen").forEach((el) => el.remove());
+    this.sluit();   // het menu-item is van analytics.js en blijft zolang een ander onderdeel aan staat
   },
 
   /* ---------- menu-item ---------- */
@@ -47,13 +46,13 @@ DT.register({
     if (!ul._dtOpl) {
       ul._dtOpl = true;
       /* Een ander menu-item gekozen: de pagina sluit, ook als Magister daarbij niet van adres wisselt. */
-      ul.addEventListener("click", (e) => { if (this._pagina && e.target.closest?.("a") && !e.target.closest("#dt-menu-opleidingen")) this.sluitNaKlik(); }, true);
+      ul.addEventListener("click", (e) => { if (this._pagina && e.target.closest?.("a") && !e.target.closest("#dt-menu-analytics")) this.sluitNaKlik(); }, true);
     }
+    /* Het adres wijst niet meer naar deze pagina, zonder dat de browser dat meldde (Magister past het adres soms
+     * stil aan): de pagina sluit, anders blijft ze over Magister heen staan. */
+    if (this._pagina && !DT.route.nu("opleidingen")) this.sluit(true);
     /* Na herladen: de geschiedenis weet nog dat deze pagina open stond. */
     if (!this._routeGestart) { this._routeGestart = true; const r = DT.route.nu("opleidingen"); if (r) this.vanRoute(DT, r); }
-    if (ul.querySelector(":scope > #dt-menu-opleidingen")) return;
-    const li = DT.menuItem({ id: "dt-menu-opleidingen", titel: "Opleidingen", tip: "Opleidingen (Docent Tools)", icoon: this.ICOON, href: "#/opleidingen", klik: () => this.open(DT) });
-    if (li && this._pagina) li.classList.add("active");
   },
 
   /* ---------- route: Terug en Vooruit in de browser ---------- */
@@ -80,17 +79,17 @@ DT.register({
     if (this._pagina) return;
     this.css();
     const view = document.querySelector('ui-view[name="main"]') || document.querySelector(".container > ui-view") || document.querySelector("ui-view");
-    const kop = DT.el("dna-page-header", { heading: "Opleidingen" });
+    const kop = DT.el("dna-page-header", { heading: DtAnalytics.NAAM });
     const echt = DT.deepQuery("dna-page-header");
     if (!echt || echt.hasAttribute("invert")) kop.setAttribute("invert", "");
-    kop.append(DT.el("dna-breadcrumb", { slot: "breadcrumb", text: "Opleidingen" }),
+    kop.append(...DtAnalytics.kruimels(DT, "opleidingen", () => { this.sluit(); if (!/^#\/aanwezigheid\/?$/.test(DT.route.pad())) location.hash = "#/aanwezigheid"; }),
       DT.el("span", { slot: "actions", class: "dt-opl-acties" }, [
         DT.el("dna-button", { class: "dt-opl-dna", "data-act": "vernieuw", text: "Vernieuwen" }),
         DT.el("dna-button", { class: "dt-opl-dna", "data-act": "excel", variant: "primary", text: "Naar Excel" })]));
     this._statusEl = DT.el("div", { class: "dt-opl-status", role: "status", "aria-live": "polite" });
     this._lijf = DT.el("div", { class: "dt-opl-lijf" });
     this._tip = DT.el("div", { class: "dt-opl-tip", role: "tooltip" });
-    const pagina = this._pagina = DT.el("section", { id: "dt-oplp", class: "dt-opl", "aria-label": "Opleidingen", tabindex: "-1" }, [kop, DT.el("div", { class: "dt-opl-inhoud" }, [this._statusEl, this._lijf]), this._tip]);
+    const pagina = this._pagina = DT.el("section", { id: "dt-oplp", class: "dt-opl", "aria-label": "Analytics: opleidingen", tabindex: "-1" }, [kop, DtAnalytics.nav(DT, "opleidingen"), DT.el("div", { class: "dt-opl-inhoud" }, [this._statusEl, this._lijf]), this._tip]);
     /* Over het werkvlak van Magister heen (vast, op de maat van Magisters eigen weergave); die weergave zelf wordt
      * onzichtbaar, zodat de ondergrond van het thema zichtbaar blijft. */
     const plaats = () => {
@@ -105,14 +104,11 @@ DT.register({
     window.addEventListener("resize", plaats);
     this._view = view; view?.classList.add("dt-opl-achter");
     document.body.append(pagina); plaats();
-    const ul = document.querySelector("ul.main-menu");
-    this._wasActief = ul?.querySelector(":scope > li.active:not(#dt-menu-opleidingen)") || null;
-    this._wasActief?.classList.remove("active");
-    ul?.querySelector(":scope > #dt-menu-opleidingen")?.classList.add("active");
+    DtAnalytics.markeer();   // Analytics is nu het actieve item in het hoofdmenu
     /* Magisters onderdelen negeren attributen die de extensie zet; het netwerk-script zet ze opnieuw. Bestaan de
      * onderdelen op deze pagina niet, dan valt de pagina terug op eigen opmaak. */
     window.postMessage({ type: "dt:attr:opnieuw", diep: false, selector: "#dt-oplp :is(dna-page-header, dna-button)", attr: ["heading", "invert", "variant"] }, "*");
-    setTimeout(() => { if (this._pagina === pagina && !kop.shadowRoot) { pagina.classList.add("is-kaal"); kop.prepend(DT.el("h1", { text: "Opleidingen" })); } }, 1500);
+    setTimeout(() => { if (this._pagina === pagina && !kop.shadowRoot) { pagina.classList.add("is-kaal"); kop.prepend(DT.el("h1", { text: DtAnalytics.NAAM })); } }, 1500);
     pagina.addEventListener("click", (e) => this.klik(DT, e));
     pagina.addEventListener("change", (e) => this.kies(DT, e));
     pagina.addEventListener("mousemove", (e) => this.tip(e));
@@ -128,9 +124,8 @@ DT.register({
     this._ro?.disconnect(); window.removeEventListener("resize", this._plaats);
     this._view?.classList.remove("dt-opl-achter");
     this._pagina.remove(); this._pagina = null;
-    document.querySelector("#dt-menu-opleidingen")?.classList.remove("active");
     /* Magister zet zijn eigen actieve item bij een wissel van pagina; bleef je op dezelfde, dan zetten wij het terug. */
-    setTimeout(() => { if (!this._pagina && this._wasActief?.isConnected && !document.querySelector("ul.main-menu > li.active")) this._wasActief.classList.add("active"); }, 150);
+    setTimeout(() => { if (!this._pagina) DtAnalytics.markeer(); }, 150);
   },
 
   /* ---------- klein gereedschap ---------- */
@@ -448,7 +443,7 @@ DT.register({
       s += `<g class="kolom" data-tip="${E(tip)}"><rect x="${L + breed * i}" y="${T}" width="${breed}" height="${H - T - B}" fill="transparent"/>${staven}</g>`;
       if (i % elk === 0) s += `<text class="as" x="${x0 + staaf / 2}" y="${H - 8}" text-anchor="middle">wk ${wk}</text>`;
     });
-    return s + `<line class="norm" x1="${L}" x2="${W - 10}" y1="${y(80)}" y2="${y(80)}"/><text class="as" x="${W - 12}" y="${y(80) - 4}" text-anchor="end">norm 80%</text></svg>`;
+    return s + `<line class="norm" x1="${L}" x2="${W - 10}" y1="${y(DtAanwezig.NORM)}" y2="${y(DtAanwezig.NORM)}"/><text class="as" x="${W - 12}" y="${y(DtAanwezig.NORM) - 4}" text-anchor="end">norm ${DtAanwezig.NORM}%</text></svg>`;
   },
   legendaCats() { return `<div class="dt-opl-legenda">${OplReken.CATS.map(([, naam, kleur]) => `<span><i style="background:${kleur}"></i>${naam}</span>`).join("")}</div>`; },
 
@@ -465,7 +460,7 @@ DT.register({
       ${kpi("Opleidingen", this.getal(d.boom.length), `${this.getal(d.boom.reduce((n, o) => n + o.kinderen.length, 0))} leerjaren`)}
       ${kpi("Klassen", this.getal(d.klassen.length), `gemiddeld ${this.getal(Math.round(10 * totaal / Math.max(1, d.klassen.length)) / 10)} studenten per klas`)}
       ${kpi("Aanwezigheid", cAlle ? this.pct(cAlle.pct) : "—", cAlle ? `${E(per.naam.toLowerCase())} · ${geladen} van ${d.klassen.length} klassen` : "nog niet opgehaald")}
-      ${kpi("Onder de norm", alle ? this.getal(alle.onder) : "—", alle ? `van ${this.getal(alle.studenten)} studenten onder 80% aanwezig` : "studenten onder 80% aanwezig")}
+      ${kpi("Onder de norm", alle ? this.getal(alle.onder) : "—", alle ? `van ${this.getal(alle.studenten)} studenten onder ${DtAanwezig.NORM}% aanwezig` : `studenten onder ${DtAanwezig.NORM}% aanwezig`)}
     </div>`;
 
     /* Verloop van de inschrijvingen */
@@ -493,7 +488,7 @@ DT.register({
       let r = `<tr id="dt-opl-r${i}" class="is-${k.soort}${open ? " is-open" : ""}"><td class="naam" style="padding-left:${8 + diep * 22}px"><button type="button" class="dt-opl-klap" data-act="${blad ? "zoom" : "open"}" data-i="${i}"${blad ? ` title="Details van ${E(k.naam)}"` : ` aria-expanded="${open}"`}><span class="pijl" aria-hidden="true">${blad ? "" : "▸"}</span><span><b>${E(k.naam)}</b>${sub ? `<small>${sub}</small>` : ""}</span></button></td>
         <td class="getal"><b>${this.getal(k.aantal)}</b></td><td class="aandeel"><span class="dt-opl-pbalk"><i style="width:${Math.round(100 * k.aantal / maxAantal)}%"></i></span></td>
         <td class="vonk">${stand !== "leeg" ? this.vonk(reeks) : ""}</td><td class="getal">${stand !== "leeg" ? delta(dk) : ""}</td>
-        <td class="aanw">${c && c.telt ? `${this.verdeling(c)}<b class="${c.pct < 80 ? "is-laag" : ""}">${this.pct(c.pct)}</b>${nGeladen < k.klassen.length ? `<small>${nGeladen}/${k.klassen.length} klassen</small>` : ""}` : `<button type="button" class="dt-opl-knop" data-act="aanw" data-i="${i}"${this._aanwBezig ? " disabled" : ""}>Ophalen</button>`}</td>
+        <td class="aanw">${c && c.telt ? `${this.verdeling(c)}<b class="${c.pct < DtAanwezig.NORM ? "is-laag" : ""}">${this.pct(c.pct)}</b>${nGeladen < k.klassen.length ? `<small>${nGeladen}/${k.klassen.length} klassen</small>` : ""}` : `<button type="button" class="dt-opl-knop" data-act="aanw" data-i="${i}"${this._aanwBezig ? " disabled" : ""}>Ophalen</button>`}</td>
         <td class="getal"><button type="button" class="dt-opl-knop is-stil" data-act="zoom" data-i="${i}" title="Verloop, aanwezigheid en mutaties van ${E(k.naam)}">Details ›</button></td></tr>`;
       if (open) for (const kind of k.kinderen) r += rij(kind, diep + 1);
       return r;
@@ -536,7 +531,7 @@ DT.register({
       <div class="dt-opl-kpis">
         ${kpi("Studenten", this.getal(k.aantal), dk == null || stand === "leeg" ? `${k.klassen.length} klas${k.klassen.length === 1 ? "" : "sen"}` : `${delta(dk)} sinds ${E(this.kort(sinds))}`)}
         ${kpi("Aanwezigheid", c && c.telt ? this.pct(c.pct) : "—", c && c.telt ? E(per.naam.toLowerCase()) : "nog niet opgehaald")}
-        ${kpi("Onder de norm", agg ? this.getal(agg.onder) : "—", agg ? `van ${this.getal(agg.studenten)} studenten onder 80% aanwezig` : "studenten onder 80% aanwezig")}
+        ${kpi("Onder de norm", agg ? this.getal(agg.onder) : "—", agg ? `van ${this.getal(agg.studenten)} studenten onder ${DtAanwezig.NORM}% aanwezig` : `studenten onder ${DtAanwezig.NORM}% aanwezig`)}
         ${kpi("Ingestroomd", this.getal(n("in")), "later begonnen dan de klas")}
         ${kpi("Uit de klas", this.getal(n("uit")), "dit schooljaar")}
       </div>
@@ -566,12 +561,12 @@ DT.register({
     const deels = nGeladen < k.klassen.length ? ` <span class="dt-opl-zacht">· ${nGeladen} van ${k.klassen.length} klassen opgehaald <button type="button" class="dt-opl-knop" data-act="aanw" data-i="${i}"${this._aanwBezig ? " disabled" : ""}>Rest ophalen</button></span>` : "";
     h += `<section><h3>Aanwezigheid · ${E(per.naam.toLowerCase())}${deels}</h3><table class="dt-opl-cats"><tbody>
       ${R.CATS.map(([key, naam, kleur]) => `<tr><td><i style="background:${kleur}"></i>${naam}</td><td class="getal">${this.getal(c.cat[key].n)}</td><td class="getal"><b>${this.pct(c.cat[key].pct)}</b></td></tr>`).join("")}
-      <tr class="som"><td>Aanwezig (met te laat)</td><td class="getal">${this.getal(c.aanwezig)} / ${this.getal(c.telt)}</td><td class="getal"><b class="${c.pct < 80 ? "is-laag" : ""}">${this.pct(c.pct)}</b></td></tr></tbody></table>
+      <tr class="som"><td>Aanwezig (met te laat)</td><td class="getal">${this.getal(c.aanwezig)} / ${this.getal(c.telt)}</td><td class="getal"><b class="${c.pct < DtAanwezig.NORM ? "is-laag" : ""}">${this.pct(c.pct)}</b></td></tr></tbody></table>
       <p class="dt-opl-zacht">${this.getal(agg.studenten)} studenten, ${this.getal(c.lessen)} lessen. Vrijstelling is een deel van alle lessen; de rest van de lessen die meetellen.${agg.fout ? ` Van ${agg.fout} student${agg.fout === 1 ? "" : "en"} lukte het ophalen niet.` : ""}</p></section>`;
     const metLes = agg.studenten - agg.zonder, DAG = ["zo", "ma", "di", "wo", "do", "vr", "za"];
     const balk = (label, p, n, kleur, tip) => `<div class="dt-opl-hbalk" data-tip="${E(tip)}"><span>${label}</span><i><b style="width:${Math.max(0, Math.min(100, p))}%;background:${kleur}"></b></i><em>${n}</em></div>`;
     h += `<section><h3>Studenten naar aanwezigheid</h3>${R.BANDEN.map((naam, b) => balk(naam, metLes ? 100 * agg.banden[b] / metLes : 0, this.getal(agg.banden[b]), ["#e5484d", "#f5a524", "#9bc53d", "#2fa36b"][b], `${naam}: ${agg.banden[b]} van ${metLes} studenten`)).join("")}
-      <p class="dt-opl-zacht"><b class="${agg.onder ? "is-laag" : ""}">${this.getal(agg.onder)}</b> van ${this.getal(metLes)} onder de norm van 80%${agg.zonder ? ` · ${agg.zonder} zonder lessen` : ""}.</p>
+      <p class="dt-opl-zacht"><b class="${agg.onder ? "is-laag" : ""}">${this.getal(agg.onder)}</b> van ${this.getal(metLes)} onder de norm van ${DtAanwezig.NORM}%${agg.zonder ? ` · ${agg.zonder} zonder lessen` : ""}.</p>
       <h3>Per weekdag</h3>${[1, 2, 3, 4, 5, 6, 0].filter((dg) => agg.dagen[dg]).map((dg) => { const cd = R.cijfers(agg.dagen[dg]); return balk(DAG[dg], cd.pct ?? 0, this.pct(cd.pct), "var(--opl-s1)", `${DAG[dg]}: ${this.pct(cd.pct)} aanwezig van ${this.getal(cd.telt)} lessen`); }).join("")}</section>
       <section class="breed"><h3>Per week</h3>${this.weken(agg)}</section></div>`;
     return h;
@@ -692,13 +687,13 @@ DT.register({
   },
 
   /* ---------- Excel ---------- */
-  excel(DT) {
+  async excel(DT) {
     const d = this._d, R = OplReken;
     if (!d) return DT.toast("Er is nog niets om te exporteren.", "err");
-    if (typeof XLSX === "undefined") return DT.toast("Excel-bibliotheek niet geladen", "err");
+    if (!(await DT.lib("xlsx"))) return;
     const per = this.periode(), sinds = this.sinds(), p = (v) => (v == null ? "" : { t: "n", v: v / 100, z: "0.0%" });
     const blad = (rijen, breedtes) => { const ws = XLSX.utils.aoa_to_sheet(rijen); ws["!cols"] = breedtes.map((w) => ({ wch: w })); return ws; };
-    const kopAanw = ["Lessen", ...R.CATS.map((c) => c[1]), "Aanwezig %", ...R.CATS.slice(1).map((c) => `${c[1]} %`), "Studenten onder 80%"];
+    const kopAanw = ["Lessen", ...R.CATS.map((c) => c[1]), "Aanwezig %", ...R.CATS.slice(1).map((c) => `${c[1]} %`), `Studenten onder ${DtAanwezig.NORM}%`];
     const aanw = (agg) => { if (!agg) return []; const c = R.cijfers(agg.per); return [c.lessen, ...R.CATS.map(([k]) => c.cat[k].n), p(c.pct), ...R.CATS.slice(1).map(([k]) => p(c.cat[k].pct)), agg.onder]; };
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, blad([["Opleidingen"], ["Gemaakt", new Date().toLocaleString("nl-NL")], ["Peildatum", this.kort(d.vandaag)], ["Aanwezigheid over", `${per.naam} (${this.kort(R.ymd(per.van))} t/m ${this.kort(R.ymd(per.tot))})`], [],
