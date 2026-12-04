@@ -38,7 +38,13 @@ h3 { font-size: 14px; line-height: 20px; font-weight: 700; margin: 16px 0 6px; }
 p { margin: 0; }
 .muted { color: var(--dt-muted); font-size: 13px; }
 .lead { max-width: 80ch; }
-.stand { font-size: 13px; color: var(--dt-muted); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.boven { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.boven:not(:has(> :not(:empty, [hidden]))) { display: none; }
+.stand { font-size: 13px; color: var(--dt-muted); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
+.let-op { font-size: 13px; color: var(--dt-muted); margin-top: -8px; }
+.let-op summary { cursor: pointer; color: var(--bad); width: fit-content; }
+.let-op summary:focus-visible { outline: 2px solid var(--dt-accent); outline-offset: 2px; }
+.let-op p { max-width: 100ch; margin-top: 4px; }
 .stand:empty { display: none; }
 .draai { width: 12px; height: 12px; border-radius: 50%; border: 2px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; animation: draai 0.9s linear infinite; }
 @keyframes draai { to { transform: rotate(360deg); } }

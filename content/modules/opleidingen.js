@@ -27,7 +27,7 @@ DT.register({
     try { const j = localStorage.getItem("dt-opl-jaren"); if (j != null && j !== "") this._jaren = Number(j) || 0; } catch {}
     this._stop = DT.observe(() => this.menu(DT), { debounce: 300, poll: 2000 });
     /* Een ander adres: de pagina sluit, behalve als we met Terug of Vooruit juist op deze pagina uitkomen. */
-    this._hash = () => { if (!DT.route.nu("opleidingen")) this.sluit(true); };
+    this._hash = () => { if (!this._ingebed && !DT.route.nu("opleidingen")) this.sluit(true); };
     window.addEventListener("hashchange", this._hash);
     this._routeStop = DT.route.luister("opleidingen", (r) => this.vanRoute(DT, r));
     /* De back-upmap is in de instellingen gekozen of vergeten (LesOpslag.gewijzigd). */
@@ -46,21 +46,22 @@ DT.register({
     if (!ul._dtOpl) {
       ul._dtOpl = true;
       /* Een ander menu-item gekozen: de pagina sluit, ook als Magister daarbij niet van adres wisselt. */
-      ul.addEventListener("click", (e) => { if (this._pagina && e.target.closest?.("a") && !e.target.closest("#dt-menu-analytics")) this.sluitNaKlik(); }, true);
+      ul.addEventListener("click", (e) => { if (this._pagina && !this._ingebed && e.target.closest?.("a") && !e.target.closest("#dt-menu-analytics")) this.sluitNaKlik(); }, true);
     }
     /* Het adres wijst niet meer naar deze pagina, zonder dat de browser dat meldde (Magister past het adres soms
      * stil aan): de pagina sluit, anders blijft ze over Magister heen staan. */
-    if (this._pagina && !DT.route.nu("opleidingen")) this.sluit(true);
+    if (this._pagina && !this._ingebed && !DT.route.nu("opleidingen")) this.sluit(true);
     /* Na herladen: de geschiedenis weet nog dat deze pagina open stond. */
     if (!this._routeGestart) { this._routeGestart = true; const r = DT.route.nu("opleidingen"); if (r) this.vanRoute(DT, r); }
   },
 
   /* ---------- route: Terug en Vooruit in de browser ---------- */
   /* Elke weergave (tabblad, details van een klas) is een stap in de geschiedenis van de browser. */
-  route(vervang = false) { DT.route.zet("opleidingen", { tab: this._tab || "overzicht", zoom: this._zoom || null }, vervang); },
+  route(vervang = false) { if (this._ingebed) return; DT.route.zet("opleidingen", { tab: this._tab || "overzicht", zoom: this._zoom || null }, vervang); },
   /* Terug of Vooruit: r is de route van deze pagina, of null als de stap bij een andere pagina hoort. */
   vanRoute(DT, r) {
-    if (!r) { this.sluit(true); return; }
+    if (!r) { if (!this._ingebed) this.sluit(true); return; }
+    this.losIngebed();
     const tab = r.tab || "overzicht", zoom = r.zoom || null;
     if (this._pagina && tab === (this._tab || "overzicht") && zoom === (this._zoom || null)) return;   // onze eigen stap: er verandert niets
     this._tab = tab; this._zoom = zoom;
@@ -76,7 +77,36 @@ DT.register({
   },
 
   /* ---------- pagina ---------- */
+  /* ---------- op de pagina Analytics ----------
+   * De weergaven van dit onderdeel als deel van de pagina Analytics (dashboard/views/opleidingen.js): hetzelfde
+   * element blijft bestaan terwijl de pagina wisselt van tabblad, zodat wat geladen is blijft staan. tab: overzicht,
+   * verloop, mutaties of opslag; zoom: het niveau uit de balk (alleen bij overzicht). Geeft het element. */
+  TABVIEW: { overzicht: "opl-boom", verloop: "opl-verloop", mutaties: "opl-mutaties", opslag: "opl-opslag" },
+  inbed(DT, { tab, zoom = null }) {
+    if (this._pagina && !this._ingebed) this.sluit(true);
+    if (!this._inEl) {
+      const status = DT.el("div", { class: "dt-opl-status", role: "status", "aria-live": "polite" }), lijf = DT.el("div", { class: "dt-opl-lijf" }), tip = DT.el("div", { class: "dt-opl-tip", role: "tooltip" });
+      const acties = DT.el("div", { class: "dt-opl-rij dt-opl-inacties" }, [
+        DT.el("button", { type: "button", class: "dt-opl-knop", "data-act": "vernieuw", text: "Vernieuwen" }), DT.el("button", { type: "button", class: "dt-opl-knop", "data-act": "excel", text: "Naar Excel" })]);
+      const el = this._inEl = DT.el("div", { id: "dt-oplp", class: "dt-opl is-in" }, [DT.el("div", { class: "dt-opl-inhoud" }, [acties, status, lijf]), tip]);
+      el._delen = { status, lijf, tip };
+      el.addEventListener("click", (e) => this.klik(DT, e));
+      el.addEventListener("change", (e) => this.kies(DT, e));
+      el.addEventListener("mousemove", (e) => this.tip(e));
+      el.addEventListener("mouseleave", () => tip.classList.remove("is-aan"));
+    }
+    const el = this._inEl;
+    this._pagina = el; this._ingebed = true; this._statusEl = el._delen.status; this._lijf = el._delen.lijf; this._tip = el._delen.tip;
+    this._tab = tab; this._inTab = tab; this._zoom = zoom || null;
+    if (this._d) this.teken(DT);
+    else if (!this._inLaadt) { this._inLaadt = true; Promise.resolve(this.laad(DT)).finally(() => { this._inLaadt = false; }); }
+    return el;
+  },
+  /* De eigen pagina opent weer: wat op de pagina Analytics hing laat los (de gegevens blijven). */
+  losIngebed() { if (!this._ingebed) return; this._run++; this._stopAanw = true; this._pagina = null; this._ingebed = false; },
+
   open(DT, vanRoute = false) {
+    this.losIngebed();
     if (this._pagina) return;
     this.css();
     /* Het niveau van Analytics is hier de knoop waarop is ingezoomd, en andersom. */
@@ -340,6 +370,8 @@ DT.register({
       case "diagnose": this.diagnose(DT); break;
       case "diag-mut": this.diagnoseMutaties(DT); break;
     }
+    /* Op de pagina Analytics is een ander tabblad van dit onderdeel een andere weergave van de pagina. */
+    if (this._ingebed && this._tab !== this._inTab && typeof Dash !== "undefined") Dash.toon(this.TABVIEW[this._tab] || "opl-boom");
   },
   kies(DT, e) {
     if (e.target.matches?.("input[data-groep]")) for (const x of e.target.closest("details").querySelectorAll("input[data-klas]")) x.checked = e.target.checked;
@@ -693,7 +725,7 @@ DT.register({
   /* ---------- Excel ---------- */
   async excel(DT) {
     const d = this._d, R = OplReken;
-    if (!d) return DT.toast("Er is nog niets om te exporteren.", "err");
+    if (!d) return DT.toast("Er is nog niets om te exporteren. Open eerst Inschrijvingen (of Opleidingen), zodat de gegevens zijn geladen.", "err", 6000);
     if (!(await DT.lib("xlsx"))) return;
     const per = this.periode(), sinds = this.sinds(), p = (v) => (v == null ? "" : { t: "n", v: v / 100, z: "0.0%" });
     const blad = (rijen, breedtes) => { const ws = XLSX.utils.aoa_to_sheet(rijen); ws["!cols"] = breedtes.map((w) => ({ wch: w })); return ws; };
@@ -727,9 +759,14 @@ DT.register({
   css() {
     if (document.getElementById("dt-opl-style")) return;
     const st = document.createElement("style"); st.id = "dt-opl-style";
+    st.textContent = this.cssTekst();
+    document.head.append(st);
+  },
+  /* De opmaak als tekst: ook voor de weergaven op de pagina Analytics, die in een shadow root staan. */
+  cssTekst() {
     /* Op Magisters eigen ontwerptokens (--sl-…), net als Lesregistraties: zo kleurt de pagina mee met elk thema. De
      * kleuren van de reeksen (--opl-s1…8) zijn een vast palet met een eigen stap voor donker. */
-    st.textContent = `
+    return `
       .dt-opl-achter { visibility: hidden !important; }
       #dt-oplp {
         --opl-fg: var(--sl-color-tab-default-foreground, #233243); --opl-zacht: color-mix(in srgb, var(--opl-fg) 64%, transparent);
@@ -842,7 +879,11 @@ DT.register({
       .dt-opl-tip.is-aan { opacity: 1; }
       @media (max-width: 900px) { .dt-opl-inhoud { width: calc(100% - 2rem); } .dt-opl-detail { grid-template-columns: minmax(0, 1fr); } }
       @media (prefers-reduced-motion: reduce) { #dt-oplp * { transition: none !important; } }
+      #dt-oplp.is-in { position: static; overflow: visible; background: none; z-index: auto; }
+      #dt-oplp.is-in .dt-opl-inhoud { width: auto; margin: 0; padding: 0; }
+      #dt-oplp.is-in .dt-opl-tabs, #dt-oplp.is-in [data-act="terug"] { display: none; }
+      #dt-oplp.is-in .dt-opl-inacties { justify-content: flex-end; margin-bottom: 8px; }
+      :host-context(html.dt-dark) #dt-oplp { --opl-s0: #9a9fa8; --opl-s1: #3987e5; --opl-s2: #d95926; --opl-s3: #199e70; --opl-s4: #c98500; --opl-s5: #d55181; --opl-s6: #0ca30c; --opl-s7: #9085e9; --opl-s8: #e66767; }
     `;
-    document.head.append(st);
   },
 });
