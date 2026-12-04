@@ -178,7 +178,26 @@ table.lijst td.num.h0, table.lijst td.num.h1, table.lijst td.num.h2, table.lijst
 .merk { display: inline-block; font-size: 11px; line-height: 16px; padding: 1px 7px; border-radius: 999px; margin: 1px 3px 1px 0; border: 1px solid var(--dt-line); white-space: nowrap; }
 .merk.hoog { border-color: var(--bad); color: var(--bad); } .merk.midden { border-color: var(--warn); color: var(--warn); } .merk.positief { border-color: var(--ok); color: var(--ok); }
 
-.signalen { display: flex; flex-direction: column; gap: 8px; }
+.signalen { display: flex; flex-direction: column; gap: 4px; }
+.sig-grid { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(280px, 1fr); gap: 12px 24px; align-items: start; }
+@media (max-width: 1100px) { .sig-grid { grid-template-columns: minmax(0, 1fr); } }
+.sig-kol { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.sig-kop { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 32px; }
+.sig-kop h3 { margin: 0 auto 0 0; }
+.sig-kies { display: flex; flex-wrap: wrap; gap: 4px; }
+.sub.klein { font-size: 13px; padding: 2px 10px; }
+.sig-groep { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--dt-muted); margin-top: 4px; }
+details.sig { padding: 0; }
+details.sig summary { display: flex; align-items: baseline; gap: 8px; padding: 6px 10px; cursor: pointer; list-style: none; }
+details.sig summary::-webkit-details-marker { display: none; }
+details.sig summary::after { content: "▸"; margin-left: auto; color: var(--dt-muted); }
+details.sig[open] summary::after { content: "▾"; }
+details.sig summary:hover { background: var(--hover); }
+details.sig summary:focus-visible { outline: 2px solid var(--dt-accent); outline-offset: -2px; }
+details.sig summary b { display: inline; margin: 0; font-weight: 600; min-width: 0; }
+details.sig summary .merk { flex: none; }
+details.sig > p { padding: 0 10px 8px; max-width: 90ch; }
+details.sig > dna-button { margin: 0 10px 8px; }
 .sig { background: var(--kaart); border: 1px solid var(--dt-line); border-left: 4px solid var(--warn); border-radius: var(--rl); padding: 10px 12px; }
 .sig.hoog { border-left-color: var(--bad); } .sig.positief { border-left-color: var(--ok); }
 .sig b { display: block; margin: 2px 0 4px; }
