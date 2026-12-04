@@ -90,10 +90,8 @@ dna-button[fill="clear"]:not(:defined) { border-color: transparent; background: 
 .melding.fout, .waarschuw { padding: 10px 12px; border-radius: var(--rl); border: 1px solid color-mix(in srgb, var(--bad) 50%, var(--dt-line)); background: color-mix(in srgb, var(--bad) 12%, var(--kaart)); }
 #inhoud { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 
-.filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
-.filters label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--dt-muted); min-width: 130px; flex: 1 1 130px; }
-.filters dna-button { flex: none; }
-.filters select { width: 100%; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.filters select { width: auto; max-width: 16rem; padding-top: 4px; padding-bottom: 4px; font-size: 13px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips:empty { display: none; }
 .chip { font-size: 13px; line-height: 20px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--dt-line); background: var(--kaart); color: var(--dt-fg); cursor: pointer; }
@@ -227,7 +225,7 @@ legend { font-size: 13px; color: var(--dt-muted); padding: 0 4px; }
 .balk { height: 6px; border-radius: 3px; background: var(--raster); overflow: hidden; }
 .balk i { display: block; height: 100%; width: 0; background: var(--dt-accent); transition: width .2s; }
 
-@media (max-width: 640px) { .ad { width: calc(100% - 1.5rem); } .filters label { min-width: 110px; } table.heat th.rh, table.heat td.rh { min-width: 110px; } }
+@media (max-width: 640px) { .ad { width: calc(100% - 1.5rem); } table.heat th.rh, table.heat td.rh { min-width: 110px; } }
 
 /* afdruk: de inhoud staat dan in een eigen vak direct onder <body> (zie export.js) */
 :host(.print) { --kaart: #fff; --paneel: #fff; --vlak: #fff; --dt-fg: #111; --dt-line: #bbb; --dt-accent: #1b3a5c; color: #111; background: #fff; }

@@ -267,10 +267,10 @@ DT.register({
    * Tekent één weergave (student, les, week, vak of docent) in doel, voor de klassen van het gekozen niveau over dit
    * schooljaar. De lessen komen uit de gedeelde opslag; alleen wat die nog niet dekt komt uit Magister. stempel:
    * verandert als de klassen opnieuw zijn opgehaald, zodat de lijst dan opnieuw wordt gelezen. */
-  inbed(DT, doel, { weergave, klassen, stempel = 0, klasTekst = "" }) {
+  inbed(DT, doel, { weergave, klassen, stempel = 0, klasTekst = "", per = null }) {
     this.css();
     const sleutel = `${klassen.join("|")}#${stempel}`, I = this._in || (this._in = { sleutel: "", bezig: false, tekst: "", fout: "", doel: null });
-    I.doel = doel; I.weergave = weergave; I.arg = { sleutel, klassen, klasTekst };
+    I.doel = doel; I.weergave = weergave; I.arg = { sleutel, klassen, klasTekst, per };
     const toon = () => {
       const el = I.doel; if (!el || !el.isConnected) return;
       if (I.bezig) return el.replaceChildren(DT.el("p", { class: "dt-lr-zacht", role: "status", text: I.tekst || "Lessen lezen…" }));
@@ -283,7 +283,7 @@ DT.register({
       const a = I.arg;
       Object.assign(I, { bezig: true, fout: "", tekst: "", sleutel: a.sleutel });
       toon();
-      const nu = new Date(), per = { key: "jaar", naam: "Dit schooljaar", van: new Date(DtAanwezig.schooljaar()), tot: nu, lopend: true };
+      const nu = new Date(), per = a.per ? { ...a.per, lopend: nu - a.per.tot < 864e5 } : { key: "jaar", naam: "Dit schooljaar", van: new Date(DtAanwezig.schooljaar()), tot: nu, lopend: true };
       try {
         const d = await this.ophalen(DT, a.klassen, per, (i, n, tekst, soort) => { I.tekst = soort === "student" ? `Lessen lezen: student ${Math.min(i + 1, n)} van ${n}…` : tekst || I.tekst; if (I.doel?.isConnected) I.doel.firstChild && (I.doel.firstChild.textContent = I.tekst); }, { kort: true, lees: true, ...opties });
         d.klasTekst = a.klasTekst;

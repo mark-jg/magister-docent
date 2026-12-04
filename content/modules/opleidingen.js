@@ -98,6 +98,10 @@ DT.register({
     const el = this._inEl;
     this._pagina = el; this._ingebed = true; this._statusEl = el._delen.status; this._lijf = el._delen.lijf; this._tip = el._delen.tip;
     this._tab = tab; this._inTab = tab; this._zoom = zoom || null;
+    /* De periode komt uit de balk van Analytics: verandert ze, dan wordt de aanwezigheid opnieuw berekend. */
+    const per = this.periode(), sig = `${per.key}|${+per.van}|${per.key === "eigen" ? +per.tot : ""}`;
+    if (this._d && this._inPer !== sig) this.herbereken();
+    this._inPer = sig;
     if (this._d) this.teken(DT);
     else if (!this._inLaadt) { this._inLaadt = true; Promise.resolve(this.laad(DT)).finally(() => { this._inLaadt = false; }); }
     return el;
@@ -185,7 +189,7 @@ DT.register({
     for (const p of DT.periodes?.() || []) if (p.begin <= nu) uit.push({ key: `p:${p.id}`, naam: p.naam, van: p.begin, tot: p.einde < nu ? p.einde : nu });
     return uit;
   },
-  periode() { const alle = this.periodes(); return alle.find((p) => p.key === this._per) || alle[1]; },
+  periode() { if (this._ingebed && typeof DtAnalytics !== "undefined") return DtAnalytics.periode(DT); const alle = this.periodes(); return alle.find((p) => p.key === this._per) || alle[1]; },
 
   /* ---------- ophalen: inschrijvingen ---------- */
   /* Klassen met hun aantal studenten op een datum: { klas: aantal } (aantal null als Magister het niet meegeeft);
@@ -882,6 +886,7 @@ DT.register({
       #dt-oplp.is-in { position: static; overflow: visible; background: none; z-index: auto; }
       #dt-oplp.is-in .dt-opl-inhoud { width: auto; margin: 0; padding: 0; }
       #dt-oplp.is-in .dt-opl-tabs, #dt-oplp.is-in [data-act="terug"] { display: none; }
+      #dt-oplp.is-in label:has(> [data-act="periode"]) { display: none; }   /* de periode staat in de balk van Analytics */
       #dt-oplp.is-in .dt-opl-inacties { justify-content: flex-end; margin-bottom: 8px; }
       :host-context(html.dt-dark) #dt-oplp { --opl-s0: #9a9fa8; --opl-s1: #3987e5; --opl-s2: #d95926; --opl-s3: #199e70; --opl-s4: #c98500; --opl-s5: #d55181; --opl-s6: #0ca30c; --opl-s7: #9085e9; --opl-s8: #e66767; }
     `;

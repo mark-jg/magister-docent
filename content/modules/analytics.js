@@ -114,15 +114,47 @@ var DtAnalytics = {
     for (const [wie, fn] of Object.entries(this._volgers || {})) if (wie !== bron) { try { fn(id); } catch (e) { console.warn("[Docent Tools] analytics niveau", e); } }
   },
   volg(wie, fn) { (this._volgers ||= {})[wie] = fn; },
+  /* ---------- de periode ----------
+   * Eén periode voor alle weergaven op de pagina Analytics, gekozen in de balk naast het niveau. Altijd binnen dit
+   * schooljaar: daarover gaan de opgehaalde gegevens. Elk { key, naam, van, tot }. */
+  periodeKeuzes(DT, nu = new Date()) {
+    const sj = DtAanwezig.schooljaar(nu), terug = (n) => new Date(nu.getFullYear(), nu.getMonth(), nu.getDate() - n);
+    const uit = [{ key: "jaar", naam: "Dit schooljaar", van: sj, tot: nu }, { key: "8w", naam: "Laatste 8 weken", van: terug(56), tot: nu },
+      { key: "4w", naam: "Laatste 4 weken", van: terug(28), tot: nu }, { key: "1w", naam: "Laatste week", van: terug(7), tot: nu }];
+    for (const x of DT.periodes?.() || []) if (x.begin <= nu && x.einde >= sj) uit.push({ key: "p:" + x.id, naam: x.naam, van: x.begin < sj ? sj : x.begin, tot: x.einde < nu ? x.einde : nu });
+    return uit;
+  },
+  periode(DT, nu = new Date()) {
+    if (this._per == null) { try { this._per = JSON.parse(sessionStorage.getItem("dt-an-periode") || "{}") || {}; } catch { this._per = {}; } }
+    const k = this._per, alle = this.periodeKeuzes(DT, nu);
+    if (k.key === "eigen" && k.van && k.tot) {
+      const van = new Date(k.van + "T00:00:00"), tot = new Date(k.tot + "T23:59:59");
+      if (!isNaN(van) && !isNaN(tot) && van <= tot && van <= nu) {
+        const v = van < alle[0].van ? alle[0].van : van, t = tot > nu ? nu : tot, kort = (d) => d.toLocaleDateString("nl-NL", { day: "numeric", month: "short" });
+        return { key: "eigen", naam: `${kort(v)} t/m ${kort(t)}`, van: v, tot: t };
+      }
+    }
+    return alle.find((x) => x.key === k.key) || alle[0];
+  },
+  zetPeriode(DT, key, van = "", tot = "") {
+    const nieuw = key === "eigen" ? { key, van, tot } : { key };
+    this.periode(DT);
+    if (JSON.stringify(nieuw) === JSON.stringify(this._per)) return;
+    this._per = nieuw; try { sessionStorage.setItem("dt-an-periode", JSON.stringify(nieuw)); } catch {}
+    for (const el of document.querySelectorAll(".dt-an-niveau")) this.vulBalk(DT, el);
+    for (const fn of Object.values(this._perVolgers || {})) { try { fn(); } catch (e) { console.warn("[Docent Tools] analytics periode", e); } }
+  },
+  volgPeriode(wie, fn) { (this._perVolgers ||= {})[wie] = fn; },
   /* De klassen van het gekozen niveau, of null voor de hele school (of een niveau dat niet meer bestaat). */
   async klassenVanNiveau(DT) {
     const id = this.niveau(); if (!id) return null;
     try { return (await this.boom(DT)).knopen.find((k) => k.id === id)?.klassen || null; } catch { return null; }
   },
   /* De balk onder de wisselaar: drie keuzelijsten die samen het pad vormen. */
-  balk(DT) {
+  balk(DT, { periode = false } = {}) {
     this.css();
-    const el = DT.el("div", { class: "dt-an-niveau", role: "group", "aria-label": "Niveau: opleiding, leerjaar en klas" });
+    const el = DT.el("div", { class: "dt-an-niveau", role: "group", "aria-label": periode ? "Niveau en periode" : "Niveau: opleiding, leerjaar en klas" });
+    el._periode = periode;
     this.vulBalk(DT, el);
     return el;
   },
@@ -145,6 +177,23 @@ var DtAnalytics = {
       lijst("Opleiding", "Alle opleidingen", b.boom, opl ? opl.id : "", (v) => v),
       pijl(), lijst("Leerjaar", "Alle leerjaren", opl ? opl.kinderen : [], jaar ? jaar.id : "", (v) => v || opl.id, !opl),
       pijl(), lijst("Klas", "Alle klassen", klassen, k && k.soort === "klas" ? k.id : "", (v) => v || (jaar || opl)?.id || ""));
+    if (el._periode) el.append(...this.periodeKies(DT));
+  },
+  /* De periodekeuze in de balk; bij "Eigen datums" staan er twee datumvelden achter. */
+  periodeKies(DT) {
+    const nu = new Date(), per = this.periode(DT, nu), ymd = (d) => DtAanwezig.ymd(d), keuzes = this.periodeKeuzes(DT, nu);
+    const sel = DT.el("select", { class: "dt-an-kies", "aria-label": "Periode" }, [...keuzes.map((x) => DT.el("option", { value: x.key, text: x.naam })), DT.el("option", { value: "eigen", text: "Eigen datums…" })]);
+    sel.value = per.key;
+    sel.addEventListener("change", () => (sel.value === "eigen" ? this.zetPeriode(DT, "eigen", ymd(new Date(nu.getFullYear(), nu.getMonth(), nu.getDate() - 28)), ymd(nu)) : this.zetPeriode(DT, sel.value)));
+    const uit = [DT.el("span", { class: "dt-an-school dt-an-per", text: "Periode" }), sel];
+    if (per.key === "eigen") {
+      const veld = (label, waarde) => DT.el("input", { type: "date", class: "dt-an-kies", "aria-label": label, value: waarde, min: ymd(keuzes[0].van), max: ymd(nu) });
+      const van = veld("Van", ymd(per.van)), tot = veld("Tot en met", ymd(per.tot));
+      const zet = () => { if (van.value && tot.value && van.value <= tot.value) this.zetPeriode(DT, "eigen", van.value, tot.value); };
+      van.addEventListener("change", zet); tot.addEventListener("change", zet);
+      uit.push(van, DT.el("span", { class: "dt-an-pijl", text: "t/m" }), tot);
+    }
+    return uit;
   },
 
   /* Het hoofdmenu: staat een onderdeel open, dan is Analytics het actieve item en niet Magisters eigen item van de
@@ -179,6 +228,7 @@ var DtAnalytics = {
       .dt-an-niveau { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 2rem 4px; font: 14px/20px var(--sl-text-typeset-font-family-body, open-sans), sans-serif; }
       .dt-an-niveau:empty { display: none; }
       .dt-an-school { font-weight: 600; }
+      .dt-an-per { margin-left: 18px; }
       .dt-an-pijl { opacity: .55; }
       .dt-an-kies { font: inherit; padding: 4px 8px; border-radius: 6px; border: 1px solid color-mix(in srgb, currentColor 28%, transparent); background: transparent; color: inherit; max-width: 16rem; }
       .dt-an-kies:disabled { opacity: .5; }

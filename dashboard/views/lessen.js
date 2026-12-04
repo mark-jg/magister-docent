@@ -1,6 +1,6 @@
 /* Analytics: de weergaven van Lesregistraties op de pagina zelf. Per student, per les, per week, per vak en per
  * docent: dezelfde tabellen, hetzelfde filter op vak en docent en hetzelfde Excel-bestand als het onderdeel
- * Lesregistraties (content/modules/lesreg.js tekent ze), maar voor het niveau uit de balk en over dit schooljaar. */
+ * Lesregistraties (content/modules/lesreg.js tekent ze), maar voor het niveau en de periode uit de balk. */
 (() => {
   "use strict";
   const U = DashUI, h = U.h;
@@ -8,7 +8,8 @@
   /* De klassen en het moment waarop ze zijn opgehaald: wat de pagina nu toont. */
   const selectie = (D) => {
     const kl = D.D.klassen.filter((k) => !D.p.klassen || D.p.klassen.includes(k.klas));
-    return { klassen: kl.map((k) => k.klas), stempel: kl.reduce((m, k) => Math.max(m, k.opgehaald || 0), 0) };
+    const per = DtAnalytics.periode(DT);
+    return { klassen: kl.map((k) => k.klas), stempel: `${kl.reduce((m, k) => Math.max(m, k.opgehaald || 0), 0)}|${per.key}|${DashData.ymd(per.van)}|${DashData.ymd(per.tot)}`, per };
   };
   for (const [id, weergave, titel] of VIEWS) {
     Dash.view({ id, titel, elders: true, eigenFilter: true, teken(sec, D) {

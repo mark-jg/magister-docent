@@ -14,7 +14,7 @@ var DashExport = (() => {
   const PT = (v) => (v == null || isNaN(v) ? "" : Math.round(v * 1000) / 10);
   const R1 = (v) => (v == null || isNaN(v) ? "" : Math.round(v * 10) / 10);
   const periodeNaam = (v) => (/^P\d$/.test(v) ? "Periode " + v.slice(1) : v);
-  const filterTekst = (p) => { const d = ["opleiding", "klas", "periode", "docent", "vak"].filter((k) => p[k]).map((k) => `${k}: ${k === "periode" ? periodeNaam(p[k]) : p[k]}`); return d.length ? d.join("; ") : "geen (alles)"; };
+  const filterTekst = (p) => { const d = ["opleiding", "klas", "periode", "docent", "vak"].filter((k) => p[k]).map((k) => `${k === "periode" ? "lesperiode" : k}: ${k === "periode" ? periodeNaam(p[k]) : p[k]}`); if (p.tijdvak) d.unshift(`periode: ${p.tijdvak}`); return d.length ? d.join("; ") : "geen (alles)"; };
   const datum = (ms) => { const d = new Date(ms), p2 = (n) => String(n).padStart(2, "0"); return `${p2(d.getDate())}-${p2(d.getMonth() + 1)}-${d.getFullYear()}`; };
   const inKlas = (k, p) => (!p.klas || k.klas === p.klas) && (!p.opleiding || k.opleiding === p.opleiding) && (!p.klassen || p.klassen.includes(k.klas));
   /* Een rij met cijfers, of bij een te klein groepje alleen de kop van de rij met de reden. */
@@ -199,7 +199,7 @@ var DashExport = (() => {
   const KEUZES = [
     ["klas", "Excel op klasniveau (zonder namen)", `Eén blad per tabblad, voor de huidige selectie. Geen studenten en geen groepjes onder de ${C.GROEP_MIN}. Bedoeld om te delen.`],
     ["namen", "Excel per student, met namen", "Per student per lesmoment en een samenvatting. Alleen voor eigen gebruik; je moet dit eerst bevestigen. De bestandsnaam eindigt op _VERTROUWELIJK."],
-    ["lessen", "Excel met alle lessen, met namen", "Het bestand van Lesregistraties: per student, per les, elke les per student, per vak, per docent en per week, met grafieken. Voor het gekozen niveau over dit schooljaar. Alleen voor eigen gebruik."],
+    ["lessen", "Excel met alle lessen, met namen", "Het bestand van Lesregistraties: per student, per les, elke les per student, per vak, per docent en per week, met grafieken. Voor het gekozen niveau en de gekozen periode. Alleen voor eigen gebruik."],
     ["opleidingen", "Excel van de opleidingen en inschrijvingen", "Het bestand van Opleidingen: de boom met aantallen, de tellingen per peildatum, cohorten, studenten per week, mutaties (met namen) en aanwezigheid per week. Alleen voor eigen gebruik."],
     ["huidig", "PDF van dit tabblad", "Opent het afdrukvenster; kies daar \"Opslaan als pdf\". Met filters, datum en bron bovenaan."],
     ["alles", "PDF van alle tabbladen", "Zoals hierboven, alle tabbladen achter elkaar. Het tabblad Studenten bevat namen."],

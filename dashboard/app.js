@@ -12,7 +12,9 @@
 var Dash = (() => {
   "use strict";
   const C = DashCalc, U = DashUI, h = U.h;
-  const NAMEN = { opleiding: "Alle opleidingen", klas: "Alle klassen", periode: "Alle periodes", docent: "Alle docenten", vak: "Alle vakken" };
+  const NAMEN = { opleiding: "Alle opleidingen", klas: "Alle klassen", periode: "Alle lesperiodes", docent: "Alle docenten", vak: "Alle vakken" };
+  /* "periode" is de lesperiode uit het rooster (P1, P2, …); de periode in de balk (datums) is het tijdvak. */
+  const LABEL = { periode: "Lesperiode", docent: "Docent", vak: "Vak" };
   /* Opleiding en klas kies je in de balk van Analytics (het niveau), niet meer als filter. */
   const FILTERS = ["periode", "docent", "vak"];
   const periodeNaam = (v) => (/^P\d$/.test(v) ? "Periode " + v.slice(1) : v);
@@ -88,7 +90,8 @@ var Dash = (() => {
 
     /* ---------- gegevens ---------- */
     async herbouw() {
-      this.D = this.pakketten.size ? DashData.bouw([...this.pakketten.values()]) : D0;
+      this.Dvol = this.pakketten.size ? DashData.bouw([...this.pakketten.values()]) : D0;
+      this.D = this.snij();
       this._memo.clear();
       if (this.student && !this.D.studenten.some((s) => s.sid === this.student)) this.student = null;
       const o = this.calc.opties(), heeft = (soort, v) => o.some((x) => x.soort === soort && x.waarde === v);
@@ -133,7 +136,23 @@ var Dash = (() => {
         await DashOpslag.onderhoud();
         if (this.inst.bewaren) for (const rec of await DashOpslag.alle()) { this.pakketten.set(rec.klas, rec.pakket); this.bewaard.set(rec.klas, rec.bewaard); }
       } catch (e) { console.warn("[Docent Tools] lokale opslag", e); }
-      if (this.pakketten.size) this.D = DashData.bouw([...this.pakketten.values()]);
+      if (this.pakketten.size) { this.Dvol = DashData.bouw([...this.pakketten.values()]); this.D = this.snij(); }
+    },
+    /* De periode uit de balk: alle weergaven en exports rekenen met de lessen daarbinnen. De klassen, de studenten
+     * en de controle van het ophalen blijven die van de hele opgehaalde periode. */
+    snij() {
+      const V = this.Dvol || D0, per = DtAnalytics.periode(DT);
+      this.p.tijdvak = per.key === "jaar" ? "" : `${per.key === "eigen" ? "" : per.naam + ", "}${U.nl(per.van)} t/m ${U.nl(per.tot)}`;
+      if (per.key === "jaar") return V;
+      const a = DashData.ymd(per.van), b = DashData.ymd(per.tot), in_ = (r) => r.datum >= a && r.datum <= b;
+      return { ...V, studentRijen: V.studentRijen.filter(in_), telRijen: V.telRijen.filter(in_), lesmomenten: V.lesmomenten.filter(in_), vervallen: V.vervallen.filter(in_) };
+    },
+    volgPeriode() {
+      if (!this.pagina) return;
+      this.D = this.snij(); this._memo.clear();
+      const o = this.calc.opties();
+      for (const k of FILTERS) if (this.p[k] && !o.some((x) => x.soort === k && x.waarde === this.p[k])) this.p[k] = "";
+      this.teken();
     },
     async zetBewaren(aan) {
       this.inst = await DashOpslag.bewaarInstellingen({ bewaren: aan });
@@ -182,8 +201,9 @@ var Dash = (() => {
       this.wortel = U.schaduw(this._host);
       this.wortel.appendChild(this.geraamte());
       this._panelen[groepVan(this.actief).id].append(this._host);
-      this.pagina = h("section", { id: "dt-adp", "aria-label": "Analytics: dashboard" }, [kop, DtAnalytics.balk(DT), tabs, DtAnalytics.nav(DT, "dashboard")]);
+      this.pagina = h("section", { id: "dt-adp", "aria-label": "Analytics: dashboard" }, [kop, DtAnalytics.balk(DT, { periode: true }), tabs, DtAnalytics.nav(DT, "dashboard")]);
       DtAnalytics.volg("dashboard", () => this.volgNiveau());
+      DtAnalytics.volgPeriode("dashboard", () => this.volgPeriode());
       this.volgNiveau();
       na.after(this.pagina);
       this.componenten();
@@ -233,10 +253,10 @@ var Dash = (() => {
         ]),
         h("div", { id: "inhoud", hidden: true }, [
           /* Magisters kaart heeft een eigen binnenkant: de indeling staat daarom op een eigen vak in de kaart. */
-          h("dna-card", { id: "filters", role: "group", "aria-label": "Filters" }, h("div", { class: "filters" }, [
-            ...FILTERS.map((f) => h("label", {}, [f[0].toUpperCase() + f.slice(1), h("select", { id: "f-" + f, "aria-label": f[0].toUpperCase() + f.slice(1), onchange: (e) => this.zet({ [f]: e.target.value }) })])),
-            U.knop("Alles tonen", () => this.zet({ periode: "", docent: "", vak: "" }), { stil: true }),
-          ])),
+          h("div", { id: "filters", class: "filters geen-print", role: "group", "aria-label": "Filters" }, [
+            h("span", { class: "muted", text: "Filter" }),
+            ...FILTERS.map((f) => h("select", { id: "f-" + f, "aria-label": LABEL[f], onchange: (e) => this.zet({ [f]: e.target.value }) })),
+          ]),
           h("div", { class: "chips", id: "chips", "aria-label": "Actieve filters" }),
           h("p", { class: "lead", id: "lead" }),
           h("div", { class: "print-kop", id: "printKop", "aria-hidden": "true" }),
@@ -408,7 +428,8 @@ var Dash = (() => {
       $("chips").replaceChildren(...Object.keys(NAMEN).filter((k) => p[k]).map((k) => h("button", { type: "button", class: "chip", "aria-label": `Filter ${k} (${p[k]}) weghalen`, text: (k === "periode" ? periodeNaam(p[k]) : p[k]) + "  ✕", onclick: () => this.zet({ [k]: "" }) })));
     },
     filterTekst() {
-      const p = this.p, d = Object.keys(NAMEN).filter((k) => p[k]).map((k) => `${k}: ${k === "periode" ? periodeNaam(p[k]) : p[k]}`);
+      const p = this.p, d = Object.keys(NAMEN).filter((k) => p[k]).map((k) => `${k === "periode" ? "lesperiode" : k}: ${k === "periode" ? periodeNaam(p[k]) : p[k]}`);
+      if (p.tijdvak) d.unshift(`periode: ${p.tijdvak}`);
       return d.length ? d.join(" · ") : "geen (alles)";
     },
 
