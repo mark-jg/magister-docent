@@ -179,7 +179,7 @@ var Dash = (() => {
       const kop = h("dna-page-header", { heading: DtAnalytics.NAAM });
       const echt = DT.deepQuery("att-attendance-dashboard")?.shadowRoot?.querySelector("dna-page-header");
       if (!echt || echt.hasAttribute("invert")) kop.setAttribute("invert", "");   // zelfde ondergrond als Magisters eigen kop
-      this._knopExport = U.knop("Exporteren", () => DashExport.open(), { "aria-haspopup": "dialog" });
+      this._knopExport = U.knop("Exporteren", () => DashExport.open({ stap: 1, doel: "delen", keuze: "" }), { "aria-haspopup": "dialog" });
       const knopInstel = U.knop("Instellingen", () => this.instellingen(), { "aria-haspopup": "dialog", stil: true });
       kop.append(...DtAnalytics.kruimels(DT, "dashboard", () => opSluit && opSluit()),
         h("span", { slot: "actions", class: "dt-ad-acties" }, [knopInstel, this._knopExport]));

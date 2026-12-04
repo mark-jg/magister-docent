@@ -197,7 +197,13 @@ details.sig summary:focus-visible { outline: 2px solid var(--dt-accent); outline
 details.sig summary b { display: inline; margin: 0; font-weight: 600; min-width: 0; }
 details.sig summary .merk { flex: none; }
 details.sig > p { padding: 0 10px 8px; max-width: 90ch; }
-details.sig > dna-button { margin: 0 10px 8px; }
+.sig-meer { padding: 0 10px 10px; display: flex; flex-direction: column; gap: 8px; }
+.sig-fig { margin: 0; max-width: 480px; }
+.sig-graf { display: block; width: 100%; height: auto; }
+.sig-fig figcaption { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--dt-muted); }
+.sig-leg i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+.sig-leg i.norm { background: none; border-top: 2px dashed var(--ref); height: 0; }
+.sig-acties { display: flex; flex-wrap: wrap; gap: 8px; }
 .sig { background: var(--kaart); border: 1px solid var(--dt-line); border-left: 4px solid var(--warn); border-radius: var(--rl); padding: 10px 12px; }
 .sig.hoog { border-left-color: var(--bad); } .sig.positief { border-left-color: var(--ok); }
 .sig b { display: block; margin: 2px 0 4px; }
@@ -244,6 +250,15 @@ details li { margin-bottom: 4px; }
 .knoppen { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 fieldset { border: 1px solid var(--dt-line); border-radius: var(--rl); padding: 8px 12px; margin: 0; display: flex; flex-direction: column; gap: 8px; }
 legend { font-size: 13px; color: var(--dt-muted); padding: 0 4px; }
+.stappen { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; font-size: 13px; color: var(--dt-muted); }
+.stappen li { padding: 2px 10px; border-radius: 999px; border: 1px solid var(--dt-line); }
+.stappen li.nu { background: var(--dt-accent); border-color: transparent; color: #fff; font-weight: 600; }
+.stappen li.klaar { color: var(--dt-fg); }
+.modalin h3.stap-titel { margin: 0; }
+table.controle { border-collapse: collapse; width: 100%; }
+table.controle th { text-align: left; vertical-align: top; font-weight: 600; white-space: nowrap; padding: 5px 14px 5px 0; color: var(--dt-muted); font-size: 13px; }
+table.controle td { padding: 5px 0; }
+table.controle tr + tr :is(th, td) { border-top: 1px solid var(--raster); }
 .keuze { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
 .keuze small { display: block; color: var(--dt-muted); font-size: 13px; }
 .balk { height: 6px; border-radius: 3px; background: var(--raster); overflow: hidden; }

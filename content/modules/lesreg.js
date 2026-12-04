@@ -481,7 +481,7 @@ DT.register({
           DT.el("div", { class: "dt-lr-filters" }, [filterLijst("Vak", vakken, f.vakken), filterLijst("Docent", docenten, f.docenten)])])),
         id === "student" ? kpis : null,
         id === "week" && grafiek ? DT.el("dna-card", { class: "dt-lr-kaart" }, [kaartkop("Aanwezig per week", `Stippellijn = ${DtAanwezig.NORM}%. Beweeg over een staaf voor de details.`), grafiek]) : null,
-        DT.el("dna-card", { class: "dt-lr-kaart" }, [kaartkop(naam, d.klasTekst || d.klassen.join(", "), excel), legenda, DT.el("div", { class: "dt-lr-scroll" }, tabel[id]), herkomst,
+        DT.el("dna-card", { class: "dt-lr-kaart" }, [kaartkop(naam, d.klasTekst || d.klassen.join(", ")), legenda, DT.el("div", { class: "dt-lr-scroll" }, tabel[id]), herkomst,
           DT.el("p", { class: "dt-lr-zacht dt-lr-voetnoot", text: "Aanwezig % = (lessen − gemist) / lessen; te laat telt als aanwezig, vrijstelling telt niet mee (zoals Inzicht)." })]),
       ].filter(Boolean));
       return;

@@ -87,7 +87,7 @@ DT.register({
     if (!this._inEl) {
       const status = DT.el("div", { class: "dt-opl-status", role: "status", "aria-live": "polite" }), lijf = DT.el("div", { class: "dt-opl-lijf" }), tip = DT.el("div", { class: "dt-opl-tip", role: "tooltip" });
       const acties = DT.el("div", { class: "dt-opl-rij dt-opl-inacties" }, [
-        DT.el("button", { type: "button", class: "dt-opl-knop", "data-act": "vernieuw", text: "Vernieuwen" }), DT.el("button", { type: "button", class: "dt-opl-knop", "data-act": "excel", text: "Naar Excel" })]);
+        DT.el("button", { type: "button", class: "dt-opl-knop", "data-act": "vernieuw", text: "Vernieuwen" })]);   // het Excel-bestand staat onder Exporteren
       const el = this._inEl = DT.el("div", { id: "dt-oplp", class: "dt-opl is-in" }, [DT.el("div", { class: "dt-opl-inhoud" }, [acties, status, lijf]), tip]);
       el._delen = { status, lijf, tip };
       el.addEventListener("click", (e) => this.klik(DT, e));

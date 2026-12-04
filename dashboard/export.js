@@ -198,11 +198,11 @@ var DashExport = (() => {
   /* ---------- het venster ---------- */
   const KEUZES = [
     ["klas", "Excel op klasniveau (zonder namen)", `Eén blad per tabblad, voor de huidige selectie. Geen studenten en geen groepjes onder de ${C.GROEP_MIN}. Bedoeld om te delen.`],
-    ["namen", "Excel per student, met namen", "Per student per lesmoment en een samenvatting. Alleen voor eigen gebruik; je moet dit eerst bevestigen. De bestandsnaam eindigt op _VERTROUWELIJK."],
-    ["lessen", "Excel met alle lessen, met namen", "Het bestand van Lesregistraties: per student, per les, elke les per student, per vak, per docent en per week, met grafieken. Voor het gekozen niveau en de gekozen periode. Alleen voor eigen gebruik."],
-    ["opleidingen", "Excel van de opleidingen en inschrijvingen", "Het bestand van Opleidingen: de boom met aantallen, de tellingen per peildatum, cohorten, studenten per week, mutaties (met namen) en aanwezigheid per week. Alleen voor eigen gebruik."],
-    ["huidig", "PDF van dit tabblad", "Opent het afdrukvenster; kies daar \"Opslaan als pdf\". Met filters, datum en bron bovenaan."],
-    ["alles", "PDF van alle tabbladen", "Zoals hierboven, alle tabbladen achter elkaar. Het tabblad Studenten bevat namen."],
+    ["namen", "Excel per student, met namen", "Per student per lesmoment en een samenvatting. De bestandsnaam eindigt op _VERTROUWELIJK."],
+    ["lessen", "Excel met alle lessen, met namen", "Het bestand van Lesregistraties: per student, per les, elke les per student, per vak, per docent en per week, met grafieken."],
+    ["opleidingen", "Excel van de opleidingen en inschrijvingen", "Het bestand van Opleidingen: de boom met aantallen, de tellingen per peildatum, cohorten, studenten per week, mutaties (met namen) en aanwezigheid per week."],
+    ["huidig", "PDF van dit tabblad", "Opent het afdrukvenster; kies daar \"Opslaan als pdf\". Met de periode, het filter, de datum en de bron bovenaan."],
+    ["alles", "PDF van alle tabbladen", "Opent het afdrukvenster met alle tabbladen achter elkaar. Het tabblad Studenten bevat namen."],
   ];
   async function doe(keuze) {
     const D = Dash.D, p = Dash.p;
@@ -222,21 +222,51 @@ var DashExport = (() => {
     }
     print(keuze);
   }
-  function open() {
-    const h = DashUI.h, knop = DashUI.knop;
-    const veld = h("fieldset", {}, [h("legend", { text: `Huidige selectie (filters: ${Dash.filterTekst()})` }),
-      ...KEUZES.map(([v, naam, uitleg], i) => h("label", { class: "keuze" }, [h("input", { type: "radio", name: "exp", value: v, checked: i === 0 }), h("span", {}, [naam, h("small", { text: uitleg })])]))]);
-    const fout = (e) => DT.toast(`Exporteren lukte niet: ${e.message || e}`, "err", 6000);
-    const ga = () => {
-      const keuze = veld.querySelector("input:checked").value;
-      if (keuze !== "namen" && keuze !== "lessen" && keuze !== "opleidingen") { Dash.sluitVenster(); return doe(keuze).catch(fout); }
-      Dash.venster("Exporteren met namen", [h("p", { class: "waarschuw", role: "alert", text: BEVESTIG })], [
-        knop("Annuleren", () => Dash.sluitVenster()),
-        knop("Ik begrijp het, exporteren", () => { Dash.sluitVenster(); (keuze === "namen" ? doe("namen") : doe(keuze)).catch(fout); }, { hoofd: true })]);
-    };
-    Dash.venster("Exporteren", [veld, h("p", { class: "muted", text: "Een losse grafiek kopieer je met de knop \"Grafiek kopiëren\" bij die grafiek. Het gespreksoverzicht van één student staat in het detailpaneel op het tabblad Studenten." })], [
-      knop("Annuleren", () => Dash.sluitVenster()), knop("Exporteren", ga, { hoofd: true })]);
-    veld.querySelector("input").focus();
+  /* Tabbladen waarop namen van studenten staan: een PDF daarvan is alleen voor eigen gebruik. */
+  const NAMEN_TAB = new Set(["studenten", "lr-student", "lr-les", "opl-mutaties"]);
+  /* Waarover een bestand gaat: de hele selectie (niveau, periode en filter), alleen niveau en periode, of de
+   * opleidingen die bij Inschrijvingen zijn gekozen. */
+  const BEREIK = { klas: "selectie", namen: "selectie", huidig: "selectie", alles: "selectie", lessen: "niveau", opleidingen: "opleidingen" };
+  function bestanden() {
+    const tab = Dash.views.find((v) => v.id === Dash.actief), tabNamen = NAMEN_TAB.has(Dash.actief);
+    return KEUZES.map(([id, naam, uitleg]) => ({ id, uitleg, bereik: BEREIK[id], naam: id === "huidig" && tab ? `PDF van dit tabblad (${tab.titel})` : naam,
+      namen: id === "namen" || id === "lessen" || id === "opleidingen" || id === "alles" || (id === "huidig" && tabNamen) }));
+  }
+  /* Het venster Exporteren, in drie stappen: waarvoor het is (delen of eigen gebruik), welk bestand, en een
+   * controle van wat erin komt. Een bestand met namen gaat alleen weg na de bevestiging in stap 3. */
+  function open(st = { stap: 1, doel: "delen", keuze: "" }) {
+    const h = DashUI.h, knop = DashUI.knop, alle = bestanden(), fout = (e) => DT.toast(`Exporteren lukte niet: ${e.message || e}`, "err", 6000);
+    const lijst = alle.filter((x) => x.namen === (st.doel === "eigen"));
+    const gekozen = lijst.find((x) => x.id === st.keuze) || lijst[0];
+    const radio = (naam, waarde, aan, titel, uitleg) => h("label", { class: "keuze" }, [h("input", { type: "radio", name: naam, value: waarde, checked: aan }), h("span", {}, [titel, h("small", { text: uitleg })])]);
+    const stappen = h("ol", { class: "stappen", "aria-label": "Stappen" }, ["Doel", "Bestand", "Controle"].map((t, i) => h("li", { class: i + 1 === st.stap ? "nu" : i + 1 < st.stap ? "klaar" : "", ...(i + 1 === st.stap ? { "aria-current": "step" } : {}), text: `${i + 1}. ${t}` })));
+    const toon = (titel, inhoud, knoppen) => { const v = Dash.venster("Exporteren", [stappen, h("h3", { class: "stap-titel", text: titel }), ...inhoud], knoppen); const eerste = v.host.shadowRoot && v.host.shadowRoot.querySelector("input:checked"); if (eerste) eerste.focus(); return v; };
+    const annuleer = knop("Annuleren", () => Dash.sluitVenster(), { stil: true });
+    if (st.stap === 1) {
+      const veld = h("fieldset", {}, [h("legend", { text: "Waarvoor is het bestand?" }),
+        radio("doel", "delen", st.doel === "delen", "Om te delen of te presenteren", `Zonder namen: cijfers per klas, vak en week. Groepjes onder de ${C.GROEP_MIN} studenten worden weggelaten. Geschikt voor het team, een overleg of een rapportage.`),
+        radio("doel", "eigen", st.doel === "eigen", "Voor eigen gebruik, met namen", "Per student: voor begeleiding, een gesprek of zelf verder uitzoeken. Bevat namen en ziekmeldingen; niet mailen of uploaden naar externe diensten.")]);
+      return toon("Stap 1 van 3: het doel", [veld], [annuleer, knop("Volgende", () => open({ stap: 2, doel: veld.querySelector("input:checked").value, keuze: "" }), { hoofd: true })]);
+    }
+    if (st.stap === 2) {
+      const veld = h("fieldset", {}, [h("legend", { text: st.doel === "eigen" ? "Bestanden met namen" : "Bestanden zonder namen" }),
+        ...lijst.map((x) => radio("exp", x.id, x === gekozen, x.naam, x.uitleg))]);
+      return toon("Stap 2 van 3: het bestand", [veld, h("p", { class: "muted", text: "Een losse grafiek kopieer je met de knop \"Grafiek kopiëren\" bij die grafiek. Het gespreksoverzicht van één student staat in het detailpaneel op het tabblad Studenten." })],
+        [annuleer, knop("Terug", () => open({ ...st, stap: 1 })), knop("Volgende", () => open({ ...st, stap: 3, keuze: veld.querySelector("input:checked").value }), { hoofd: true })]);
+    }
+    const x = gekozen, p = Dash.p, kl = Dash.D.klassen.filter((k) => !p.klassen || p.klassen.includes(k.klas)).map((k) => k.klas);
+    const filters = ["periode", "docent", "vak"].filter((k) => p[k]).map((k) => `${k === "periode" ? "lesperiode" : k}: ${k === "periode" ? periodeNaam(p[k]) : p[k]}`).join("; ") || "geen";
+    const rijen = [["Bestand", x.naam], ["Inhoud", x.uitleg]];
+    if (x.bereik === "opleidingen") rijen.push(["Gaat over", "De opleidingen en klassen die je bij Inschrijvingen › Keuze en opslag hebt gekozen. Het niveau en het filter van deze pagina gelden hier niet."]);
+    else {
+      rijen.push(["Niveau", `${p.klassen ? "" : "Hele school: "}${kl.length ? `${kl.length} ${kl.length === 1 ? "klas" : "klassen"} (${kl.join(", ")})` : "nog geen klassen opgehaald"}`], ["Periode", p.tijdvak || "Dit schooljaar"]);
+      rijen.push(["Filter", x.bereik === "selectie" ? filters : "Het filter op lesperiode, docent en vak geldt niet voor dit bestand; het eigen filter op vak of docent van de weergaven bij Lessen wel."]);
+    }
+    rijen.push(["Namen", x.namen ? "Ja: namen van studenten" : "Nee"]);
+    const tabel = h("table", { class: "controle" }, h("tbody", {}, rijen.map(([k, v]) => h("tr", {}, [h("th", { scope: "row", text: k }), h("td", { text: v })]))));
+    const ga = () => { const keuze = x.id; Dash.sluitVenster(); (keuze === "namen" ? doe("namen") : doe(keuze)).catch(fout); };
+    return toon("Stap 3 van 3: controle", [tabel, x.namen ? h("p", { class: "waarschuw", role: "alert", text: BEVESTIG }) : null].filter(Boolean),
+      [annuleer, knop("Terug", () => open({ ...st, stap: 2, keuze: x.id })), knop(x.namen ? "Ik begrijp het, exporteren" : "Exporteren", ga, { hoofd: true })]);
   }
 
   return { BEVESTIG, klasniveau, perStudent, werkboek, bestandsnaam, open, print, naPrint, gesprek };
