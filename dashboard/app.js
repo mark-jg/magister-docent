@@ -31,6 +31,8 @@ var Dash = (() => {
     { id: "lessen", titel: "Lessen", views: ["weekrooster", "lr-les", "lr-week"] },
     { id: "signaleringen", titel: "Signaleringen", views: ["signaleringen", "samenhang"] },
     { id: "inschrijvingen", titel: "Inschrijvingen", views: ["opl-verloop", "opl-mutaties", "opl-opslag"] },
+    /* De wizard (views/wizard.js): geen tabblad van Analytics maar een eigen gedaante van de pagina (zie open). */
+    { id: "analyse", titel: "Analyse maken", views: ["wizard"] },
   ];
   /* De naam op de weergaveknop, waar die anders moet zijn dan de titel van de weergave (die ook in de PDF staat). */
   const KNOP = { studenten: "Bespreeklijst" };
@@ -190,18 +192,27 @@ var Dash = (() => {
       if (this.pagina) return this.pagina;
       if (!document.getElementById("dt-ad-stijl")) document.head.appendChild(h("style", { id: "dt-ad-stijl", text: DashStijlPagina }));
       if (tab && this.views.some((v) => v.id === tab)) this.actief = tab;
+      /* Analyse maken is een eigen pagina: zonder de tabbladen, de balk met Niveau en Periode, de filters en de export
+       * van Analytics (klassen en periode kies je er in de vragen). Ze gebruikt wel dezelfde gegevens, dus het is
+       * dezelfde pagina in een andere gedaante (solo). */
+      if (this.actief === "wizard" ? !DT.actief("wizard") : !DtAnalytics.aan(DT)) this.actief = this.actief === "wizard" ? "overzicht" : "wizard";
+      const solo = this.solo = this.actief === "wizard";
       const kop = h("dna-page-header", { heading: DtAnalytics.NAAM });
+      if (solo) kop.setAttribute("heading", "Analyse maken");
       const echt = DT.deepQuery("att-attendance-dashboard")?.shadowRoot?.querySelector("dna-page-header");
       if (!echt || echt.hasAttribute("invert")) kop.setAttribute("invert", "");   // zelfde ondergrond als Magisters eigen kop
       this._knopExport = U.knop("Exporteren", () => DashExport.open({ stap: 1, doel: "delen", keuze: "" }), { "aria-haspopup": "dialog" });
       const knopInstel = U.knop("Instellingen", () => this.instellingen(), { "aria-haspopup": "dialog", stil: true });
-      kop.append(...DtAnalytics.kruimels(DT, "dashboard", () => opSluit && opSluit()),
-        h("span", { slot: "actions", class: "dt-ad-acties" }, [knopInstel, this._knopExport]));
+      const kruimels = DtAnalytics.kruimels(DT, "dashboard", () => opSluit && opSluit());
+      if (solo) kruimels[1].textContent = "Analyse maken";
+      kop.append(...kruimels, h("span", { slot: "actions", class: "dt-ad-acties" }, solo ? [knopInstel] : [knopInstel, this._knopExport]));
       /* De tabbladen: Magisters eigen tabbalk. De inhoud (één shadow root) staat steeds in het gekozen tabblad. */
       const tabs = h("dna-tabs", { orientation: "horizontal" }), bar = h("dna-tab-bar", { slot: "tab-bar", orientation: "horizontal" });
       tabs.append(bar);
       this._panelen = {};
-      for (const g of GROEPEN) {
+      const groepen = GROEPEN.filter((g) => (g.id === "analyse") === solo);
+      if (solo) bar.style.display = "none";
+      for (const g of groepen) {
         bar.append(h("dna-tab-button", { "data-groep": g.id }, g.titel));
         tabs.append(this._panelen[g.id] = h("dna-tab", { slot: "tab", "data-groep": g.id }));
       }
@@ -216,7 +227,7 @@ var Dash = (() => {
       this.wortel = U.schaduw(this._host);
       this.wortel.appendChild(this.geraamte());
       this._panelen[groepVan(this.actief).id].append(this._host);
-      this.pagina = h("section", { id: "dt-adp", "aria-label": "Analytics: dashboard" }, [kop, DtAnalytics.balk(DT, { periode: true }), tabs]);
+      this.pagina = h("section", { id: "dt-adp", class: solo ? "dt-ad-solo" : null, "aria-label": solo ? "Analyse maken" : "Analytics: dashboard" }, [kop, solo ? null : DtAnalytics.balk(DT, { periode: true }), tabs]);
       DtAnalytics.volg("dashboard", () => this.volgNiveau());
       DtAnalytics.volgPeriode("dashboard", () => this.volgPeriode());
       this.volgNiveau();
@@ -239,7 +250,7 @@ var Dash = (() => {
       DT.route.zet(ROUTE, { tab: this.actief });
       this.teken();
       /* Magisters tabbalk kiest zelf het eerste tabblad; een ander tabblad kiezen we zodra de balk er staat. */
-      if (groepVan(this.actief) !== GROEPEN[0]) setTimeout(() => this.kiesTab(this.actief), 60);
+      if (groepVan(this.actief) !== groepen[0]) setTimeout(() => this.kiesTab(this.actief), 60);
       this._klaar = true; this.vulAan();
       return this.pagina;
     },
@@ -416,6 +427,7 @@ var Dash = (() => {
     toon(id, vanBalk = false) {
       if (!this.views.some((v) => v.id === id)) id = this.views[0].id;
       if (!this.pagina) { this.actief = id; return; }
+      if (!this._panelen[groepVan(id).id]) return;   // dit tabblad staat er niet (Analytics of de wizard staat uit)
       if (id === this.actief) return this.tekenTab();
       const g = groepVan(id);
       /* Een ander tabblad gaat via Magisters tabbalk; een andere weergave binnen het tabblad wisselt meteen. */
@@ -446,7 +458,7 @@ var Dash = (() => {
         const f = $("filters"), c = $("chips"); if (f) f.hidden = !!v.eigenFilter; if (c) c.hidden = !!v.eigenFilter;
         $("keuzes")?.replaceChildren();
         /* De samenvattende zin hoort bij het overzicht; de stand en de meldingen gaan over de opgehaalde klassen. */
-        $("stand").hidden = !!v.zonderKlassen;
+        $("stand").hidden = !!v.zonderKlassen && !v.stand;
         /* Een weergave die geen opgehaalde klassen nodig heeft (inschrijvingen) staat er ook zonder. */
         $("leeg").hidden = this.pakketten.size > 0 || !!v.zonderKlassen; $("inhoud").hidden = !this.pakketten.size && !v.zonderKlassen;
       }

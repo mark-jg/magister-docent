@@ -68,7 +68,7 @@ DT.register({
   /* Opent het dashboard. Vanaf een andere pagina (hoofdmenu, zijkolom, commandopalet): eerst naar Aanwezigheid, en
    * daar opent mount() de pagina. */
   async open(DT) {
-    if (this._pagina || this._bezig || !DtAnalytics.aan(DT)) return;
+    if (this._pagina || this._bezig || !(DtAnalytics.aan(DT) || DT.actief("wizard"))) return;
     const tiles = document.querySelector("mg-att-tiles");
     if (!this.OP_AANWEZIGHEID.test(DT.route.pad()) || !tiles) {
       try { sessionStorage.setItem("dt-ad-open", "1"); } catch {}
@@ -101,6 +101,7 @@ DT.register({
   },
 
   mount(DT) {
+    DtAnalytics.menuSluit(DT);
     const tiles = document.querySelector("mg-att-tiles"), opPlek = this.OP_AANWEZIGHEID.test(DT.route.pad()) && !!tiles;
     /* Ook als het adres stil is aangepast en niet meer naar deze pagina wijst. */
     if (this._pagina && (!this._pagina.isConnected || !tiles || !DT.route.nu("aanwezigdash"))) this.sluit(true);

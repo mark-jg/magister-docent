@@ -25,6 +25,8 @@ globalThis.DT_DEFAULTS = {
   /* Analytics als geheel: het item in het hoofdmenu, de tegel op Aanwezigheid en het dashboard. Staat dit uit, dan
    * blijven Lesregistraties (zijkolom › Acties) en Opleidingen (eigen menu-item) los bereikbaar. */
   analytics: { enabled: false },
+  /* Analyse maken: de wizard die met een paar vragen een analyse als dia's of rapport samenstelt. Standaard uit. */
+  wizard: { enabled: false },
   aanwezigexport: { enabled: true, bladLesmoment: true, bladWeek: true, bladLeerling: false, pseudoniem: true, bladStudent: false, kleinWeg: true, opAfspraak: ["SLBG", "RECOVERY", "Recovery"] },
   /* Lesregistraties: aanwezigheid van klassen per vak/docent over een periode (zijkolom › Acties). */
   lesreg: { enabled: true },
@@ -105,6 +107,7 @@ globalThis.DT_MODULES_LIST = [
   ["periodes", "Periodes", "Eigen periodes in verzuimoverzichten", "#5856D6"],
   ["aanwezigexport", "Aanwezigheid naar Excel", "Per leerling en per klas", "#34C759"],
   ["analytics", "Analytics", "Menu-item, tegel en dashboard", "#0A84FF"],
+  ["wizard", "Analyse maken", "Wizard: analyse als dia's of rapport", "#5856D6"],
   ["aanwezigdash", "Analytics: Dashboard", "Klassen, vakken, studenten en de bespreeklijst", "#0A84FF"],
   ["lesreg", "Analytics: Lesregistraties", "Klassen per vak of docent", "#30B0C7"],
   ["pva", "Plan van aanpak", "Bij Begeleiding van een student", "#FF9500"],

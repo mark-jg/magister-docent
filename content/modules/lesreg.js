@@ -39,6 +39,7 @@ DT.register({
 
   /* ---------- openen na Terug, Vooruit, herladen of vanaf een andere pagina (de tegel staat in analytics.js) ---------- */
   mount(DT) {
+    if (typeof DtAnalytics !== "undefined") DtAnalytics.menuSluit?.(DT);
     /* Ook als het adres stil is aangepast en niet meer naar deze pagina wijst. */
     if (this._dlg && (!this._dlg.isConnected || !document.querySelector("mg-att-tiles") || !DT.route.nu("lesreg"))) this.sluit(true);
     /* Na Terug, Vooruit of herladen: de geschiedenis zegt dat Lesregistraties open staat. */
