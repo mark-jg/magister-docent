@@ -37,7 +37,9 @@ var DtBron = {
    *   opslag   de plek in de extensie (standaard), of null om niets in de extensie te bewaren;
    *   map      de gekozen map met toegang, voor de kopie (en om er één keer uit over te nemen);
    *   vol      alles wat bewaard is opnieuw ophalen (volledige controle);
-   *   vers     ook aanvullen als dat net nog is gedaan.
+   *   vers     ook aanvullen als dat net nog is gedaan;
+   *   lees     wat de opslag al dekt niet aanvullen: alleen lezen (een ander onderdeel werkt de opslag bij);
+   *   kort     een student van wie Magister de registraties het afgelopen uur weigerde (403) niet opnieuw vragen.
    * voortgang(klaar, totaal, tekst, soort): soort is "klas", "opslag", "student", "wacht" of "klaar".
    * Geeft { per, klassen, studenten: [{ l, lessen, vervallen, fout }], bron }: lessen zoals vzStats ze telt, met de
    * roostervelden erbij (DtLesmomenten.verrijk), en de vervallen lessen apart. bron zegt waar de gegevens vandaan kwamen:
@@ -46,7 +48,7 @@ var DtBron = {
    *                               ophalen mislukt en de vorige stand gebruikt;
    *   mislukt / geenToegang  studenten zonder gegevens, en hoeveel daarvan omdat Magister de registraties weigert (403);
    *   overgenomen  klassen die uit de map naar de extensie zijn overgenomen;   fout / mapFout  wat niet lukte. */
-  async werkBij(DT, klassen, per, voortgang, { opslag = this.plek(), map = null, vol = false, vers = false } = {}) {
+  async werkBij(DT, klassen, per, voortgang, { opslag = this.plek(), map = null, vol = false, vers = false, kort = false, lees = false } = {}) {
     const O = LesOpslag, nu = new Date(), peil = O.ymd(nu);
     const lln = [];
     let klaar = 0;
@@ -76,10 +78,12 @@ var DtBron = {
         const l = werk.shift(), id = String(l.id), st = hoofd ? bewaard[l.klas].studenten[id] : null, dekt = !!st?.van && st.van <= O.ymd(per.van);
         /* Volledig controleren: alles wat er van de student bewaard is opnieuw, niet alleen deze periode. */
         const eerste = vol && st?.van && O.datum(st.van) < per.van ? O.datum(st.van) : per.van;
-        const p = hoofd ? O.plan(vol ? null : st, eerste, per.tot, nu, vers) : { begin: per.van, vol: true }, tot = hoofd ? nu : per.tot;
+        const p = !hoofd ? { begin: per.van, vol: true } : lees && dekt && !vol && !vers ? { begin: null, vol: false } : O.plan(vol ? null : st, eerste, per.tot, nu, vers), tot = hoofd ? nu : per.tot;
         voortgang(klaar, lln.length, `Student ${klaar + 1} van ${lln.length}: ${l.naam}${!p.begin ? " (al bewaard)" : p.vol ? "" : " (laatste weken aanvullen)"}`, "student");
         let lessen = st ? st.lessen : null, vervallen = st ? st.vervallen || [] : [], fout = null;
+        const geweigerd = this._geweigerd || (this._geweigerd = new Map());
         if (!p.begin) bron.uit++;
+        else if (kort && !vol && !vers && !dekt && Date.now() - (geweigerd.get(id) || 0) < 36e5) { lessen = null; vervallen = []; fout = 403; bron.mislukt++; bron.geenToegang++; }
         else {
           const { regs, rooster, status } = await vzBron.haal(l.id, p.begin, tot, { api, pauze: 120, vers: true });
           if (regs && rooster) {
@@ -89,7 +93,7 @@ var DtBron = {
             if (hoofd) { bewaard[l.klas].studenten[id] = { naam: l.naam, van: p.vol ? O.ymd(p.begin) : st.van, tot: O.ymd(nu), op: toen, vol: p.vol ? toen : st.vol || 0, lessen, vervallen }; gewijzigd.add(l.klas); }
             if (p.vol) bron.geheel++; else bron.deels++;
           } else if (dekt) bron.oud++;   // ophalen mislukte: wat er stond blijft staan
-          else { lessen = null; vervallen = []; fout = status.regs !== 200 ? status.regs : status.rooster; bron.mislukt++; if (fout === 403) bron.geenToegang++; }
+          else { lessen = null; vervallen = []; fout = status.regs !== 200 ? status.regs : status.rooster; bron.mislukt++; if (fout === 403) { bron.geenToegang++; geweigerd.set(id, Date.now()); } }
         }
         /* Voor de samenvatting: de oudste aanvulling en de oudste volledige controle van de studenten in de lijst. */
         const rec = hoofd && !fout ? bewaard[l.klas].studenten[id] : null;

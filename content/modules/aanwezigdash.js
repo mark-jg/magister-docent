@@ -131,7 +131,7 @@ DT.register({
     const r = await DtBron.werkBij(DT, [klas], periode, (i, n, tekst, soort) => {
       if (soort === "wacht") voortgang(i, n, "even wachten, Magister vraagt om rustiger aan te doen…");
       else if (soort === "student" || soort === "klaar") while (gemeld < i) voortgang(++gemeld, n, "");   // twee tegelijk: elke stand één keer
-    }, { vers });
+    }, { vers, kort: !vers });
     return this.pakket(DT, klas, periode, r.studenten);
   },
   /* Het pakket voor het dashboard uit de studenten van de bron ([{ l, lessen, vervallen, fout }]). Rekent alleen. */

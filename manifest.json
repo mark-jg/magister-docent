@@ -97,6 +97,7 @@
         "dashboard/views/samenhang.js",
         "dashboard/views/weekrooster.js",
         "dashboard/views/studenten.js",
+        "dashboard/views/lessen.js",
         "dashboard/export.js",
         "content/modules/lesopslag.js",
         "content/modules/bron.js",

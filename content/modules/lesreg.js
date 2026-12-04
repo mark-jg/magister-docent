@@ -263,6 +263,53 @@ DT.register({
    * begint wordt gewoon in haar geheel opgehaald. bron: waar de gegevens van deze lijst vandaan kwamen. */
   ophalen(DT, klassen, per, voortgang, opties = {}) { return DtBron.werkBij(DT, klassen, per, voortgang, opties); },
 
+  /* ---------- op de pagina Analytics ----------
+   * Tekent één weergave (student, les, week, vak of docent) in doel, voor de klassen van het gekozen niveau over dit
+   * schooljaar. De lessen komen uit de gedeelde opslag; alleen wat die nog niet dekt komt uit Magister. stempel:
+   * verandert als de klassen opnieuw zijn opgehaald, zodat de lijst dan opnieuw wordt gelezen. */
+  inbed(DT, doel, { weergave, klassen, stempel = 0, klasTekst = "" }) {
+    this.css();
+    const sleutel = `${klassen.join("|")}#${stempel}`, I = this._in || (this._in = { sleutel: "", bezig: false, tekst: "", fout: "", doel: null });
+    I.doel = doel; I.weergave = weergave; I.arg = { sleutel, klassen, klasTekst };
+    const toon = () => {
+      const el = I.doel; if (!el || !el.isConnected) return;
+      if (I.bezig) return el.replaceChildren(DT.el("p", { class: "dt-lr-zacht", role: "status", text: I.tekst || "Lessen lezen…" }));
+      if (I.fout) { const k = DT.el("button", { type: "button", class: "dt-lr-link", text: "Opnieuw proberen" }); k.addEventListener("click", () => laad({})); return el.replaceChildren(DT.el("p", { class: "dt-lr-melding", role: "alert" }, [I.fout, " ", k])); }
+      if (!this._data) return;
+      this.teken(DT, el, DT.el("span"));
+    };
+    const laad = async (opties) => {
+      if (I.bezig) return;
+      const a = I.arg;
+      Object.assign(I, { bezig: true, fout: "", tekst: "", sleutel: a.sleutel });
+      toon();
+      const nu = new Date(), per = { key: "jaar", naam: "Dit schooljaar", van: new Date(DtAanwezig.schooljaar()), tot: nu, lopend: true };
+      try {
+        const d = await this.ophalen(DT, a.klassen, per, (i, n, tekst, soort) => { I.tekst = soort === "student" ? `Lessen lezen: student ${Math.min(i + 1, n)} van ${n}…` : tekst || I.tekst; if (I.doel?.isConnected) I.doel.firstChild && (I.doel.firstChild.textContent = I.tekst); }, { kort: true, lees: true, ...opties });
+        d.klasTekst = a.klasTekst;
+        this._data = d; this._filter = { vakken: this._filter?.vakken || new Set(), docenten: this._filter?.docenten || new Set(), weergave: "student" };
+      } catch (e) { I.fout = `De lessen lezen lukte niet: ${e?.message || e}`; I.sleutel = ""; }
+      I.bezig = false;
+      /* Koos je intussen een ander niveau, dan volgt dat meteen. */
+      if (!I.fout && I.arg.sleutel !== I.sleutel) return laad({});
+      toon();
+    };
+    this._opnieuw = (wijze) => laad(wijze === "vol" ? { vol: true } : { vers: true });
+    if (I.bezig || (I.sleutel === sleutel && (this._data || I.fout))) return toon();
+    laad({});
+  },
+  /* Het Excel-bestand met alle bladen, voor de knop Exporteren van Analytics: de lijst die er staat, of eerst lezen. */
+  async inbedExcel(DT, opties) {
+    const I = this._in, sleutel = `${opties.klassen.join("|")}#${opties.stempel || 0}`;
+    if (!this._data || !I || I.sleutel !== sleutel) {
+      const doel = DT.el("div");
+      this.inbed(DT, doel, { weergave: "student", ...opties });
+      for (let i = 0; i < 600 && this._in.bezig; i++) await new Promise((ok) => setTimeout(ok, 500));
+    }
+    if (!this._data || this._in.fout) return DT.toast(this._in.fout || "Er zijn nog geen lessen om te exporteren.", "err", 6000);
+    return this.excel(DT);
+  },
+
   /* ---------- berekenen ---------- */
   past(l) { const f = this._filter; return (!f.vakken.size || f.vakken.has(l.vak)) && (!f.docenten.size || (l.docent || "").split(", ").some((d) => f.docenten.has(d))); },
   telling(lessen) {
@@ -420,6 +467,25 @@ DT.register({
         b.bewaard ? rij("Volledig gecontroleerd", `${this.moment(b.volledig)}${dagen > 1 ? ` (${dagen} dagen geleden)` : ""}`) : null,
         rij("Gegevens", bron),
       ])]);
+    /* Op de pagina Analytics: één weergave per keer, zonder eigen selectie (het niveau staat in de balk). */
+    const inbed = doel.classList?.contains("is-in") ? { weergave: this._in?.weergave } : null;
+    if (inbed) {
+      const [, naam] = VIEWS.find(([id]) => id === inbed.weergave) || VIEWS[0], id = VIEWS.some(([x]) => x === inbed.weergave) ? inbed.weergave : "student";
+      const herkomst = DT.el("p", { class: "dt-lr-zacht" }, [`${d.per.naam} · ${this.datum(d.per.van)} t/m ${this.datum(d.per.tot)} · ${n} ${n === 1 ? "student" : "studenten"} · ${totaal.telt} lessen · ${totaal.pct ?? "—"}% aanwezig. `,
+        b.bewaard ? `Laatst aangevuld ${this.moment(b.aangevuld)}, volledig gecontroleerd ${this.moment(b.volledig)}. ` : "", b.bewaard ? (() => { const k = DT.el("button", { type: "button", class: "dt-lr-link", text: "Volledig controleren" }); k.addEventListener("click", () => this._opnieuw?.("vol")); return k; })() : null].filter(Boolean));
+      doel.replaceChildren(...[
+        zonder, mis === alle ? null : melding,
+        DT.el("dna-card", { class: "dt-lr-kaart" }, DT.el("details", { class: "dt-lr-filterklap", ...(f.vakken.size || f.docenten.size ? { open: "" } : {}) }, [
+          DT.el("summary", { text: `Filter op vak of docent${f.vakken.size || f.docenten.size ? ` (${f.vakken.size + f.docenten.size} gekozen)` : ""}` }),
+          DT.el("p", { class: "dt-lr-zacht", text: "Ctrl/Cmd-klik om meerdere vakken of docenten te kiezen. Dit filter geldt voor de weergaven per student, les, week, vak en docent." }),
+          DT.el("div", { class: "dt-lr-filters" }, [filterLijst("Vak", vakken, f.vakken), filterLijst("Docent", docenten, f.docenten)])])),
+        id === "student" ? kpis : null,
+        id === "week" && grafiek ? DT.el("dna-card", { class: "dt-lr-kaart" }, [kaartkop("Aanwezig per week", `Stippellijn = ${DtAanwezig.NORM}%. Beweeg over een staaf voor de details.`), grafiek]) : null,
+        DT.el("dna-card", { class: "dt-lr-kaart" }, [kaartkop(naam, d.klasTekst || d.klassen.join(", "), excel), legenda, DT.el("div", { class: "dt-lr-scroll" }, tabel[id]), herkomst,
+          DT.el("p", { class: "dt-lr-zacht dt-lr-voetnoot", text: "Aanwezig % = (lessen − gemist) / lessen; te laat telt als aanwezig, vrijstelling telt niet mee (zoals Inzicht)." })]),
+      ].filter(Boolean));
+      return;
+    }
     doel.replaceChildren(...[
       keuze,
       DT.el("dna-card", { class: "dt-lr-kaart" }, [kaartkop("Filter", "Ctrl/Cmd-klik om meerdere vakken of docenten te kiezen."),
@@ -501,10 +567,16 @@ DT.register({
   css() {
     if (document.getElementById("dt-lr-style")) return;
     const st = document.createElement("style"); st.id = "dt-lr-style";
+    st.textContent = this.cssTekst();
+    document.head.append(st);
+  },
+  /* De opmaak als tekst: ook voor de weergaven op de pagina Analytics, die in een shadow root staan. */
+  cssTekst() {
     /* Alles op Magisters eigen ontwerptokens (--sl-…), net als de Te laat-balie: zo kleurt de pagina mee met Magister
      * én met elk thema (ook eigen thema's, donker en Apple Glass, die dna-card en de tokens overschrijven). */
-    st.textContent = `
+    return `
       ui-view.dt-lr-open > mg-att-tiles { display: none !important; }
+      #dt-lrp.is-in { min-height: 0; background: none; display: flex; flex-direction: column; gap: 16px; }
       #dt-lrp {
         --lr-fg: var(--sl-color-tab-default-foreground, #233243); --lr-zacht: color-mix(in srgb, var(--lr-fg) 62%, transparent);
         --lr-lijn: var(--sl-color-card-border, #bcbcbc); --lr-lijnzacht: color-mix(in srgb, var(--lr-lijn) 45%, transparent);
@@ -527,6 +599,7 @@ DT.register({
       .dt-lr-wie { flex: 1; min-width: 200px; } .dt-lr-wie small { display: block; color: var(--lr-zacht); font-size: 13px; }
       .dt-lr-zacht { color: var(--lr-zacht); font-size: 13px; margin: 0; }
       .dt-lr-voetnoot { margin-top: 12px; }
+      .dt-lr-filterklap summary { cursor: pointer; font-weight: 600; } .dt-lr-filterklap[open] summary { margin-bottom: 8px; } .dt-lr-filterklap .dt-lr-filters { margin-top: 12px; }
       .dt-lr-rij { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin-top: 12px; }
       .dt-lr-veldgroep { display: flex; flex-direction: column; gap: 6px; }
       .dt-lr-label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: var(--lr-fg); }
@@ -596,6 +669,5 @@ DT.register({
       .dt-lr-verdcel { min-width: 150px; } .dt-lr-verd { display: flex; width: 140px; height: 10px; border-radius: 5px; overflow: hidden; background: var(--lr-lijnzacht); } .dt-lr-verd i { display: block; height: 100%; }
       @media (max-width: 720px) { .dt-lr-inhoud { width: calc(100% - 2rem); } .dt-lr-veld, select[multiple].dt-lr-veld { min-width: 0; width: 100%; } .dt-lr-filters > * { flex: 1 1 100%; } }
     `;
-    document.head.append(st);
   },
 });

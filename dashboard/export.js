@@ -199,6 +199,7 @@ var DashExport = (() => {
   const KEUZES = [
     ["klas", "Excel op klasniveau (zonder namen)", `Eén blad per tabblad, voor de huidige selectie. Geen studenten en geen groepjes onder de ${C.GROEP_MIN}. Bedoeld om te delen.`],
     ["namen", "Excel per student, met namen", "Per student per lesmoment en een samenvatting. Alleen voor eigen gebruik; je moet dit eerst bevestigen. De bestandsnaam eindigt op _VERTROUWELIJK."],
+    ["lessen", "Excel met alle lessen, met namen", "Het bestand van Lesregistraties: per student, per les, elke les per student, per vak, per docent en per week, met grafieken. Voor het gekozen niveau over dit schooljaar. Alleen voor eigen gebruik."],
     ["huidig", "PDF van dit tabblad", "Opent het afdrukvenster; kies daar \"Opslaan als pdf\". Met filters, datum en bron bovenaan."],
     ["alles", "PDF van alle tabbladen", "Zoals hierboven, alle tabbladen achter elkaar. Het tabblad Studenten bevat namen."],
   ];
@@ -207,6 +208,11 @@ var DashExport = (() => {
     if ((keuze === "klas" || keuze === "namen") && !(await DT.lib("xlsx"))) return;
     if (keuze === "klas") return schrijf(klasniveau(D, p), "klasniveau");
     if (keuze === "namen") return schrijf(perStudent(D, p), "VERTROUWELIJK");
+    if (keuze === "lessen") {
+      const L = DT.module("lesreg");
+      if (!L || !DT.actief("lesreg") || !Dash.lessenSelectie) return DT.toast("Dit bestand hoort bij Lesregistraties. Zet Lesregistraties aan bij Modules in de zijkolom (Alt+D).", "info", 6000);
+      return L.inbedExcel(DT, Dash.lessenSelectie(Dash));
+    }
     print(keuze);
   }
   function open() {
@@ -217,10 +223,10 @@ var DashExport = (() => {
     const fout = (e) => DT.toast(`Exporteren lukte niet: ${e.message || e}`, "err", 6000);
     const ga = () => {
       const keuze = veld.querySelector("input:checked").value;
-      if (keuze !== "namen") { Dash.sluitVenster(); return doe(keuze).catch(fout); }
+      if (keuze !== "namen" && keuze !== "lessen") { Dash.sluitVenster(); return doe(keuze).catch(fout); }
       Dash.venster("Exporteren met namen", [h("p", { class: "waarschuw", role: "alert", text: BEVESTIG })], [
         knop("Annuleren", () => Dash.sluitVenster()),
-        knop("Ik begrijp het, exporteren", () => { Dash.sluitVenster(); doe("namen").catch(fout); }, { hoofd: true })]);
+        knop("Ik begrijp het, exporteren", () => { Dash.sluitVenster(); (keuze === "lessen" ? doe("lessen") : doe("namen")).catch(fout); }, { hoofd: true })]);
     };
     Dash.venster("Exporteren", [veld, h("p", { class: "muted", text: "Een losse grafiek kopieer je met de knop \"Grafiek kopiëren\" bij die grafiek. Het gespreksoverzicht van één student staat in het detailpaneel op het tabblad Studenten." })], [
       knop("Annuleren", () => Dash.sluitVenster()), knop("Exporteren", ga, { hoofd: true })]);
