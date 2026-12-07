@@ -56,6 +56,38 @@ test("week- en klastotalen: op afspraak, geen klasles, vervallen en vrijgesteld 
   assert.deepStrictEqual([weg.vak, weg.telt_mee, weg.pct], ["Rekenen", 0, null]);
 });
 
+test("lesweken: de n-de week met lessen van dit schooljaar naast de n-de van het vorige", () => {
+  /* Dit schooljaar begint in week 36 (w = 0), met een herfstvakantie in w = 3 waarin één herkansing valt. */
+  const jaar = (weken, klas = "TST1A") => weken.flatMap((w) => [0, 1, 2, 3, 4].map((d) => lm(klas, w, d, "09:00", "10:30", "ENG", 10, 9)));
+  const nu = [...jaar([0, 1, 2, 4, 5]), lm("TST1A", 3, 2, "09:00", "10:30", "REK", 10, 9), lm("TST1A", 1, 4, "15:00", "15:30", "SLBG", 3, 3, { op_afspraak: "ja" }), lm("TST1A", 6, 0, "09:00", "10:30", "ENG", 2, 2, { klasles: "nee" })];
+  const wNu = C.lesweken(nu);
+  assert.deepStrictEqual(wNu, [0, 1, 2, 4, 5].map((w) => C.plusDagen("2026-08-31", 7 * w)), "de vakantieweek met één les, lessen op afspraak en losse lessen maken geen lesweek");
+  assert.deepStrictEqual(C.lesweken(nu, ["AV1A"]), [], "alleen de klassen van het niveau tellen");
+  /* Vorig schooljaar begon een week later (w = 1 van deze telling, een jaar eerder) en had de vakantie na vier lesweken. */
+  const toen = jaar([1, 2, 3, 4, 6, 7]).map((r) => ({ ...r, datum: C.plusDagen(r.datum, -364), maandag: C.plusDagen(r.maandag, -364) }));
+  const wToen = C.lesweken(toen);
+  assert.strictEqual(wToen[0], "2025-09-08");
+  /* Het hele schooljaar tot en met woensdag van de vijfde lesweek. */
+  const paren = C.zelfdeLesweken(wNu, wToen, "2026-08-01", "2026-10-07");
+  assert.deepStrictEqual(paren.map((x) => [x.nr, x.nu, x.toen]), [[1, "2026-08-31", "2025-09-08"], [2, "2026-09-07", "2025-09-15"], [3, "2026-09-14", "2025-09-22"], [4, "2026-09-28", "2025-09-29"], [5, "2026-10-05", "2025-10-13"]]);
+  assert.deepStrictEqual([paren[4].van, paren[4].tot], ["2025-10-13", "2025-10-15"], "van de lopende week tellen toen dezelfde weekdagen mee: maandag t/m woensdag");
+  assert.deepStrictEqual([paren[0].van, paren[0].tot], ["2025-09-08", "2025-09-14"]);
+  /* De rijen van toen in die lesweken: vier lesweken van vijf lessen en drie dagen van de vijfde. */
+  const rijen = C.inLesweken(toen, paren);
+  assert.strictEqual(rijen.length, 4 * 5 + 3); assert.ok(rijen.every((r) => r.datum <= "2025-10-15"));
+  /* Een deel van het jaar: alleen de lesweken die de periode raken, met hun eigen nummer. */
+  assert.deepStrictEqual(C.zelfdeLesweken(wNu, wToen, "2026-09-16", "2026-09-30").map((x) => [x.nr, x.van, x.tot]), [[3, "2025-09-24", "2025-09-28"], [4, "2025-09-29", "2025-10-01"]]);
+  /* Had het vorige schooljaar minder lesweken, dan valt de rest weg. */
+  assert.deepStrictEqual(C.zelfdeLesweken(wNu, wToen.slice(0, 2), "2026-08-01", "2026-12-31").map((x) => x.nr), [1, 2]);
+  assert.deepStrictEqual(C.zelfdeLesweken(wNu, [], "2026-08-01", "2026-12-31"), []);
+});
+
+test("klasles met een eigen ondergrens: voor de lessen van vorig schooljaar", () => {
+  const rs = [...Array(6)].map((_, i) => sr("s" + i, 0, 0, "09:00", "10:30", "ENG", "aanwezig"));
+  assert.strictEqual(C.lesmomentenVan(rs, [{ klas: "TST1A", studenten: 24 }]).lesmomenten[0].klasles, "nee", "zes van de 24: nu geen klasles");
+  assert.strictEqual(C.lesmomentenVan(rs, [{ klas: "TST1A", studenten: 24, vanaf: 5 }]).lesmomenten[0].klasles, "ja");
+});
+
 test("trend: laatste drie weken min de eerste drie lesweken, zonder de introweek", () => {
   const w = (a, intro = false) => ({ telt_mee: 10, aanwezig: a, intro });
   bijna(C.trend([9, 9, 9, 6, 6, 6].map((a) => w(a))), -0.3);

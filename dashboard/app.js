@@ -42,6 +42,7 @@ var Dash = (() => {
   const Dash = {
     views: [], pakketten: new Map(), D: D0, p: C.leeg(), actief: "overzicht", inst: { ...DashOpslag.STANDAARD }, bewaard: new Map(), student: null, _memo: new Map(), norm: null, pva: new Map(),
     GROEPEN, _laatst: {}, _geen: new Map(), _st: { tekst: "", bezig: false },
+    vorig: new Map(), _geenVorig: new Map(), Dvorig: null,   // vorig schooljaar: klas → pakket, wat niet lukte, en de rijen (zie bouwVorig)
     pagina: null, wortel: null,   // de pagina in Magister (section#dt-adp) en de shadow root met de inhoud
     view(def) { this.views.push(def); },
 
@@ -66,9 +67,19 @@ var Dash = (() => {
         samenGemist: () => r("samenGemist", () => C.samenGemist(D.telRijen, p)),
         signalen: () => r("signalen", () => C.signalen(me.klasweek(), me.eigentrend(), me.overgangen(), me.dagparen(), p)),
         studenten: () => r("studenten", () => C.studenten(D.studentRijen, p)),
-        /* De periode waarmee vergeleken wordt: { naam, weken, klassen: Map(klas → totaal), rijen: Map(vak en docent → totaal) } of null. */
-        verg: () => r("verg", () => { const V = this.Dverg; if (!V) return null;
-          return { naam: this.vergPer.naam, weken: C.weken(V.lesmomenten, p), klassen: new Map(C.klastotaal(C.klasweek(V.lesmomenten, p), D.klassen).map((t) => [t.klas, t])), rijen: new Map(C.rijen(C.rijweek(V.lesmomenten, p)).map((x) => [x.rij, x])) }; }),
+        /* Vergelijken met vorig schooljaar: de lesweken van de gekozen periode naast dezelfde lesweken van toen, geteld
+         * over de klassen van het niveau (niet over de filters: de lesweken van een docent zijn die van de klassen).
+         * { paren, lesmomenten, klassen, studenten, met } of null zolang er van toen niets is opgehaald; met: hoeveel
+         * van de studenten toen lessen hadden. */
+        vorig: () => r("vorig", () => { const T = this.Dvorig; if (!T || !this.per) return null;
+          const paren = C.zelfdeLesweken(C.lesweken((this.Dvol || D0).lesmomenten, p.klassen), C.lesweken(T.lesmomenten, p.klassen), DashData.ymd(this.per.van), DashData.ymd(this.per.tot));
+          const zicht = T.klassen.filter((k) => !p.klassen || p.klassen.includes(k.klas));
+          return { paren, lesmomenten: C.inLesweken(T.lesmomenten, paren), klassen: zicht.length, studenten: C.som(zicht, (k) => k.studenten), met: C.som(zicht, (k) => k.met_lessen) }; }),
+        /* De periode waarmee vergeleken wordt: { naam, weken, klassen: Map(klas → totaal), rijen: Map(vak en docent → totaal) } of null.
+         * Bij vorig schooljaar ook `vorig` (zie hierboven). */
+        verg: () => r("verg", () => { const vg = this.vergPer; if (!vg) return null;
+          const jaar = vg.key === DtAnalytics.VORIGJAAR ? me.vorig() : null, V = jaar || this.Dverg; if (!V) return null;
+          return { naam: vg.naam, vorig: jaar, weken: C.weken(V.lesmomenten, p), klassen: new Map(C.klastotaal(C.klasweek(V.lesmomenten, p), D.klassen).map((t) => [t.klas, t])), rijen: new Map(C.rijen(C.rijweek(V.lesmomenten, p)).map((x) => [x.rij, x])) }; }),
         /* Per student de rijen in het filter, alle rijen (voor de uren) en de signaleringen. */
         perStudent: () => r("perStudent", () => {
           const basis = new Map(C.groepen(C.studentBasis(D.studentRijen, p), (x) => x.sid)), alles = new Map(C.groepen(C.studentAlles(D.studentRijen, p), (x) => x.sid));
@@ -100,6 +111,7 @@ var Dash = (() => {
     /* ---------- gegevens ---------- */
     async herbouw() {
       this.Dvol = this.pakketten.size ? DashData.bouw([...this.pakketten.values()]) : D0;
+      this.bouwVorig();
       this.D = this.snij();
       this._memo.clear();
       if (this.student && !this.D.studenten.some((s) => s.sid === this.student)) this.student = null;
@@ -126,12 +138,12 @@ var Dash = (() => {
       await this.herbouw();
     },
     async verwijderKlas(klas) {
-      this.pakketten.delete(klas); this.bewaard.delete(klas);
+      this.pakketten.delete(klas); this.bewaard.delete(klas); this.vorig.delete(klas); this._geenVorig.delete(klas);
       try { await DashOpslag.weg(klas); } catch {}
       await this.herbouw();
     },
     async wisAlles() {
-      this.pakketten.clear(); this.bewaard.clear(); this.student = null;
+      this.pakketten.clear(); this.bewaard.clear(); this.vorig.clear(); this._geenVorig.clear(); this.student = null;
       try { await DashOpslag.wis(); } catch (e) { DT.toast(`Wissen van de lokale opslag lukte niet: ${e.message || e}`, "err", 6000); }
       await this.herbouw();
       DT.toast("Alle gegevens van het dashboard zijn gewist", "ok");
@@ -159,8 +171,9 @@ var Dash = (() => {
       const op = (x) => { if (x.key === "jaar") return V; const a = DashData.ymd(x.van), b = DashData.ymd(x.tot), in_ = (r) => r.datum >= a && r.datum <= b;
         return { ...V, studentRijen: V.studentRijen.filter(in_), telRijen: V.telRijen.filter(in_), lesmomenten: V.lesmomenten.filter(in_), vervallen: V.vervallen.filter(in_) }; };
       this.p.tijdvak = per.key === "jaar" ? "" : `${per.key === "eigen" ? "" : per.naam + ", "}${U.nl(per.van)} t/m ${U.nl(per.tot)}`;
-      this.perNaam = per.naam;
-      this.Dverg = vg ? op(vg) : null;
+      this.perNaam = per.naam; this.per = per;
+      /* Vorig schooljaar staat niet in V: dat zijn eigen pakketten (this.vorig), per lesweek gekoppeld in calc.vorig(). */
+      this.Dverg = vg && vg.key !== DtAnalytics.VORIGJAAR ? op(vg) : null;
       return op(per);
     },
     volgPeriode() {
@@ -169,6 +182,52 @@ var Dash = (() => {
       const o = this.calc.opties();
       for (const k of FILTERS) if (this.p[k] && !o.some((x) => x.soort === k && x.waarde === this.p[k])) this.p[k] = "";
       this.teken();
+      if (this._klaar && this.vorigStand().mist.length) this.vulAan();   // vergelijken met vorig schooljaar gekozen: ophalen wat er nog niet is
+    },
+
+    /* ---------- vorig schooljaar ----------
+     * Voor de vergelijking "Vorig schooljaar" (periodemenu, Vergelijken met): per klas de lessen die de studenten van
+     * nu in het vorige schooljaar hadden. Magister geeft van een eerder schooljaar niet meer wie er toen in een klas
+     * zat, wel de lessen en registraties van een student die er nu nog is; het is dus dezelfde groep studenten, een
+     * jaar eerder. Eerstejaars en wie later instroomde hebben toen geen lessen; wie de school verliet ontbreekt.
+     * De pakketten staan in het geheugen van dit tabblad (this.vorig); de lessen eronder bewaart de gedeelde bron
+     * (bron.js), zodat ze na herladen niet opnieuw uit Magister hoeven. */
+    bouwVorig() {
+      /* De status van nu (langdurig ziek, gaat stoppen) geldt ook hier: wie nu niet meetelt, telt toen niet mee. */
+      const pk = [...this.vorig.values()].filter((v) => this.pakketten.has(v.klas)).map((v) => ({ ...v, status: this.pakketten.get(v.klas).status }));
+      const sig = JSON.stringify(pk.map((v) => [v.klas, v.opgehaald, v.status || 0]));
+      if (sig === this._vorigSig) return;
+      this._vorigSig = sig; this.Dvorig = pk.length ? DashData.bouw(pk, C, { vorig: true }) : null;
+    },
+    /* Hoe het met vorig schooljaar staat voor de klassen in beeld, als ermee vergeleken wordt: { wil, mist, geen, vragen }.
+     * mist: klassen die nog niet zijn opgehaald; geen: klassen waarbij dat mislukte; vragen: het gaat om de hele
+     * school, en dan begint het ophalen pas als je erom vraagt (het is veel werk voor Magister). */
+    vorigStand() {
+      const wil = DtAnalytics.metVorigJaar(), zicht = wil ? [...this.pakketten.keys()].filter((k) => !this.p.klassen || this.p.klassen.includes(k)) : [];
+      const geen = zicht.filter((k) => this._geenVorig.has(k)), mist = zicht.filter((k) => !this.vorig.has(k) && !this._geenVorig.has(k));
+      return { wil, mist, geen, vragen: !this.p.klassen && !this._vorigMag && mist.length > 0 };
+    },
+    /* De knop "Vorig schooljaar ophalen": ook voor de hele school, en wat eerder mislukte nog een keer. */
+    vorigOphalen() { this._vorigMag = true; this._stop = false; this._geenVorig.clear(); this.tekenTab(); this.vulAan(); },
+    /* Haalt op wat er van vorig schooljaar nog mist, één klas tegelijk (de staart van vulAan). Per student is dat één
+     * keer een heel schooljaar, ongeveer een seconde; daarna komt het uit de gedeelde opslag. */
+    async vulVorig(run) {
+      const st = this.vorigStand();
+      if (!st.mist.length || st.vragen) return;
+      const sj = DtAanwezig.schooljaar().getFullYear(), van = new Date(sj - 1, 7, 1), tot = new Date(sj, 6, 31, 23, 59, 59), werk = st.mist;
+      for (let i = 0; i < werk.length; i++) {
+        if (run !== this._aanvul || !this.pagina || this._stop) break;
+        const klas = werk[i], deel = werk.length > 1 ? ` · klas ${i + 1} van ${werk.length}` : "";
+        this._bezigKlas = klas;
+        this.stand(`${klas}, vorig schooljaar ophalen…${deel}`, true);
+        try {
+          await this.haalKlas(klas, van, tot, (m) => this.stand(`${klas}, vorig schooljaar: ${m.tekst || `${m.i} van ${m.n} studenten`}${deel}`, true), (l) => { this._loopt = l; }, { stil: true, vers: false, vorig: true });
+        } catch (e) { if (String(e?.message) === "afgebroken") break; this._geenVorig.set(klas, String(e?.message || e)); }
+      }
+      this._loopt = null; this._bezigKlas = null;
+      /* Ook na stoppen of een fout tekent het tabblad opnieuw: het zegt dan wat er nog mist. */
+      this.bouwVorig(); this._memo.clear();
+      if (this.pagina) this.tekenTab();
     },
     async zetBewaren(aan) {
       this.inst = await DashOpslag.bewaarInstellingen({ bewaren: aan });
@@ -369,9 +428,8 @@ var Dash = (() => {
         const werk = namen.filter((k) => { const pk = this.pakketten.get(k); return !this._geen.has(k) && (!pk || (pk.lopend !== false && (vers || pk.opgehaald < dag))); });
         this._stop = false;
         /* De hele school ophalen is veel werk voor Magister: dat gebeurt alleen als je erom vraagt. */
-        this._wacht = !this.p.klassen && !alles ? werk.length : 0;
-        if (this._wacht) return this.stand("");
-        for (let i = 0; i < werk.length; i++) {
+        const wacht = this._wacht = !this.p.klassen && !alles ? werk.length : 0;
+        for (let i = 0; !wacht && i < werk.length; i++) {
           if (run !== this._aanvul || !this.pagina || this._stop) break;
           const klas = werk[i], oud = this.pakketten.get(klas), deel = werk.length > 1 ? ` · klas ${i + 1} van ${werk.length}` : "";
           this._bezigKlas = klas;
@@ -382,10 +440,13 @@ var Dash = (() => {
           } catch (e) { if (String(e?.message) === "afgebroken") break; this._geen.set(klas, String(e?.message || e)); }
         }
         this._loopt = null; this._bezigKlas = null;
+        /* Wordt er met vorig schooljaar vergeleken, dan daarna de lessen van toen, voor de klassen die er nu zijn. */
+        if (run === this._aanvul && this.pagina && !this._stop) await this.vulVorig(run);
         if (run === this._aanvul || this._stop) {
           this.stand("");
           /* Weergaven die op het ophalen wachtten (die van Lesregistraties) tekenen nu. */
-          if (this.pagina && this.views.find((v) => v.id === this.actief)?.eigenFilter) this.tekenTab();
+          /* Gestopt vóór vorig schooljaar aan de beurt was: de vergelijking zegt dan dat het nog moet. */
+          if (this.pagina && ((!wacht && this.views.find((v) => v.id === this.actief)?.eigenFilter) || (this._stop && this.vorigStand().mist.length))) this.tekenTab();
         }
       });
       return this._rij;
@@ -404,13 +465,17 @@ var Dash = (() => {
       if (this._stop && !delen.length) delen.push("Het ophalen is gestopt.");
       const wacht = !this.p.klassen ? this._wacht || 0 : 0;
       if (wacht) delen.push(`${wacht} ${wacht === 1 ? "klas" : "klassen"} nog niet bijgewerkt`);
+      const vj = this.vorigStand();
+      if (vj.mist.length) delen.push(`vorig schooljaar: ${vj.mist.length} ${vj.mist.length === 1 ? "klas" : "klassen"} nog niet opgehaald`);
+      if (vj.geen.length) delen.push(`vorig schooljaar niet op te halen: ${vj.geen.join(", ")}`);
+      const toen = vj.mist.length || vj.geen.length ? knop("Vorig schooljaar ophalen", () => this.vorigOphalen()) : null;
       const school = wacht ? knop("Hele school ophalen", () => this.vulAan(false, true)) : null;
       if (school) school.title = "Dat duurt enkele minuten. Een opleiding kiezen in de balk gaat sneller: die wordt vanzelf opgehaald.";
       const lo = this._letop, n = lo ? lo.tekst.length : 0;
       const let_op = !n ? null : h("button", { type: "button", class: "letop geen-print", title: "Bekijk wat er aan de hand is",
         text: lo.geen && n === 1 ? `${lo.geen} ${lo.geen === 1 ? "klas" : "klassen"} zonder gegevens` : `${n} ${n === 1 ? "melding" : "meldingen"}`,
         onclick: () => this.venster("Meldingen", lo.tekst.map((t) => h("p", { text: t })), [U.knop("Sluiten", () => this.sluitVenster())]) });
-      el.replaceChildren(delen.join(" · "), ...(let_op ? [delen.length ? " · " : "", let_op] : []), delen.length ? " " : "", school || knop(zicht.length ? "Verversen" : "Ophalen", () => this.vulAan(true, true)));
+      el.replaceChildren(delen.join(" · "), ...(let_op ? [delen.length ? " · " : "", let_op] : []), delen.length ? " " : "", school || knop(zicht.length ? "Verversen" : "Ophalen", () => this.vulAan(true, true)), ...(toen ? [" ", toen] : []));
     },
 
     /* ---------- filters en tabbladen ---------- */
@@ -608,28 +673,30 @@ var Dash = (() => {
       klasSel.focus();
     },
     /* Haalt een klas op en zet hem in het dashboard. lopend: de periode loopt tot nu, dus verversen haalt tot vandaag. */
-    async haalKlas(klas, van, tot, opVoortgang, opStart = null, { stil = false, vers = true, vol = false } = {}) {
-      const lopend = tot.getTime() >= Date.now() - 36e5;
+    /* vorig: de lessen van vorig schooljaar, voor de vergelijking; die komen naast de klas te staan (this.vorig). */
+    async haalKlas(klas, van, tot, opVoortgang, opStart = null, { stil = false, vers = true, vol = false, vorig = false } = {}) {
+      const lopend = tot.getTime() >= Date.now() - 36e5, wat = vorig ? `${klas}, vorig schooljaar` : klas;
       /* Het ophalen loopt in dit tabblad, met dezelfde aanroepen als Aanwezigheid naar Excel. Stoppen: de eerstvolgende
        * melding van voortgang breekt het af. Het lopende werk staat ook onderin Magisters hoofdmenu (DT.taak). */
       let gestopt = false;
       const l = { stop() { gestopt = true; } };
       opStart && opStart(l);
       const open = () => DT.module("aanwezigdash")?.open(DT);
-      DT.taak("aanwezigdash", { titel: "Analytics", tekst: `${klas} ophalen…`, open, stop: l.stop });
+      DT.taak("aanwezigdash", { titel: "Analytics", tekst: `${wat} ophalen…`, open, stop: l.stop });
       let pakket;
       try {
         pakket = await DT.module("aanwezigdash").haal(DT, { klas, van: van.getTime(), tot: tot.getTime() }, (i, n, tekst) => {
           if (gestopt) throw new Error("afgebroken");
-          DT.taak("aanwezigdash", { titel: "Analytics", tekst: tekst ? `${klas}: ${tekst}` : `${klas}: ${i} van ${n} leerlingen opgehaald`, deel: n ? i / n : 0, open, stop: l.stop });
+          DT.taak("aanwezigdash", { titel: "Analytics", tekst: tekst ? `${wat}: ${tekst}` : `${wat}: ${i} van ${n} leerlingen opgehaald`, deel: n ? i / n : 0, open, stop: l.stop });
           try { opVoortgang && opVoortgang({ i, n, tekst }); } catch {}
         }, { vers, vol });
       } catch (e) {
         if (gestopt || String(e?.message) === "afgebroken") { DT.taak("aanwezigdash", null); throw new Error("afgebroken"); }
-        DT.taak("aanwezigdash", { titel: "Analytics", tekst: `${klas} ophalen lukte niet: ${e?.message || e}`, fout: true, open });
+        DT.taak("aanwezigdash", { titel: "Analytics", tekst: `${wat} ophalen lukte niet: ${e?.message || e}`, fout: true, open });
         throw e;
       }
       DT.taak("aanwezigdash", null);
+      if (vorig) { this.vorig.set(klas, pakket); return; }
       pakket.lopend = lopend; pakket.tot_gevraagd = tot.getTime();
       /* Bij verversen blijft de status van de studenten (langdurig ziek, gaat stoppen) staan. */
       const oud = this.pakketten.get(klas);
@@ -663,6 +730,7 @@ var Dash = (() => {
         "Tabblad Studenten: per student tellen alle eigen lessen die doorgingen, niet op afspraak waren en waarvoor de student niet was vrijgesteld, ook lessen bij een andere groep. Het percentage van een student kan daardoor iets afwijken van zijn aandeel in het klascijfer.",
         `Signaleringen per student: afglijden (laatste ${D.trendWeken} weken minstens ${D.afglijdenPt} procentpunt lager dan de eerste ${D.trendWeken} lesweken), dagdeel overslaan (in minstens ${D.dagdeelWeken} weken; middag = lessen vanaf ${D.middagVanaf}), ziek na aanwezigheid (minstens ${D.ziekNaKeer} keer in de laatste ${D.ziekNaWeken} weken), vak vermijden (minstens ${D.vakPt} procentpunt vaker gemist dan de andere vakken, bij minstens ${D.vakLessen} lessen), vaak te laat (minstens ${Math.round(D.teLaatAandeel * 100)}% van de bijgewoonde lessen in de laatste ${D.teLaatWeken} weken), veel ongeoorloofd verzuim (${D.ongeoorloofdUren} uur of meer in ${D.ongeoorloofdWeken} aaneengesloten weken, geteld over alle lessen) en herstel (laatste ${D.trendWeken} weken minstens ${D.herstelPt} procentpunt hoger dan de ${D.trendWeken} weken daarvoor). De drempels staan bovenaan dashboard/calc.js.`,
         "Status per student (tabblad Studenten, in het detail): een student die je op langdurig ziek of gaat stoppen zet, telt niet mee in de cijfers op klasniveau (Overzicht, Signaleringen, Klassen, Vakken en docenten, Vak per klas, Samenhang, Weekrooster en de export op klasniveau). Op het tabblad Studenten blijft hij staan, met zijn eigen cijfers. De status geldt voor de hele periode, blijft staan bij verversen en wordt alleen bewaard als \"Lokaal bewaren\" aan staat.",
+        `Vergelijken met vorig schooljaar: Magister geeft van een eerder schooljaar niet meer wie er toen in een klas zat, wel de lessen van een student die er nu nog is. "Vorig schooljaar" zijn daarom de lessen die de studenten van nu toen hadden: dezelfde groep, een jaar eerder. Eerstejaars en wie later instroomde hebben toen geen lessen, en wie de school verliet ontbreekt. Een les telt mee als minstens ${C.GROEP_MIN} van de studenten van de klas erbij waren. Vergeleken worden dezelfde lesweken (de eerste week met lessen naast de eerste, enzovoort), niet dezelfde kalenderweken: het schooljaar begint niet elk jaar in dezelfde week. Een week met minder dan een kwart van de lessen van een gewone week telt niet als lesweek.`,
         "De extensie kent de leeftijd van studenten niet: bij veel ongeoorloofd verzuim controleer je zelf of de student kwalificatieplichtig is.",
       ].map((t) => h("li", { text: t })));
     },

@@ -39,6 +39,7 @@ var DashCalc = (() => {
   const GROEP_MIN = 5;          // kleinere groepjes worden op klasniveau niet getoond
   const KLASLES_MIN = 10;       // klasles: minstens zoveel studenten van de klas ingeroosterd…
   const KLASLES_AANDEEL = 0.5;  // …of, in een kleine klas, minstens dit deel van de klas (nooit minder dan GROEP_MIN)
+  const LESWEEK_AANDEEL = 0.25; // lesweek: een week met minstens dit deel van de klaslessen van een gewone week (de mediaan)
 
   /* Vakcodes naar leesbare namen (uit build3.py van het eerdere dashboard). De code zonder periodevoorvoegsel
    * (M1ENG -> ENG) wordt opgezocht; staat hij er niet in, dan geldt de vaknaam uit Magister. */
@@ -118,6 +119,39 @@ var DashCalc = (() => {
   }
   const perWeek = (rows) => groepen(rows, (r) => r.maandag).sort((a, b) => oplopend(a[0], b[0]));
   const isIntro = (g) => g.filter((r) => r.vakbasis === "Intro").length > g.length / 2;
+
+  /* ---------- lesweken: dit schooljaar naast het vorige ----------
+   * Het schooljaar begint niet elk jaar in dezelfde kalenderweek, en vakanties verschuiven mee. Twee schooljaren
+   * vergelijk je daarom per lesweek: de n-de week met lessen naast de n-de week met lessen.
+   *
+   * lesweken(): de maandagen (JJJJ-MM-DD) van de lesweken, op volgorde. Een lesweek is een week waarin de klassen
+   * (allemaal, of alleen `klassen`) klaslessen hadden; een week met maar een enkele les (een herkansing in een
+   * vakantie) telt niet. Geef de lesmomenten van het hele schooljaar: lesweek 1 is de eerste week met lessen. */
+  function lesweken(lesmomenten, klassen = null) {
+    const n = new Map();
+    for (const r of lesmomenten) if (r.klasles === "ja" && r.op_afspraak !== "ja" && (!klassen || klassen.includes(r.klas))) n.set(r.maandag, (n.get(r.maandag) || 0) + 1);
+    if (!n.size) return [];
+    const tel = [...n.values()].sort((a, b) => a - b), drempel = LESWEEK_AANDEEL * tel[Math.floor(tel.length / 2)];
+    return [...n.entries()].filter(([, v]) => v >= drempel).map(([maandag]) => maandag).sort();
+  }
+  const dagenTussen = (a, b) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
+  /* Koppelt de lesweken van dit schooljaar (`nu`) die in van..tot vallen aan dezelfde lesweken van het vorige (`toen`).
+   * Geeft [{ nr, nu, toen, van, tot }]: het nummer van de lesweek, de maandag in beide jaren, en de dagen van de week
+   * van toen die meetellen. Begint of eindigt de periode midden in een week, dan tellen van de week van toen dezelfde
+   * weekdagen mee. Een lesweek die het vorige schooljaar niet had, valt weg. */
+  function zelfdeLesweken(nu, toen, van, tot) {
+    const uit = [];
+    nu.forEach((m, i) => {
+      if (!toen[i] || m > tot || plusDagen(m, 6) < van) return;
+      uit.push({ nr: i + 1, nu: m, toen: toen[i], van: plusDagen(toen[i], Math.max(0, dagenTussen(m, van))), tot: plusDagen(toen[i], Math.min(6, dagenTussen(m, tot))) });
+    });
+    return uit;
+  }
+  /* De rijen (lesmomenten of student-rijen) van toen die in de gekoppelde lesweken vallen. */
+  function inLesweken(rijen, paren) {
+    const op = new Map(paren.map((x) => [x.toen, x]));
+    return rijen.filter((r) => { const x = op.get(r.maandag); return !!x && r.datum >= x.van && r.datum <= x.tot; });
+  }
 
   /* ---------- klasniveau (rekenregels van het eerdere dashboard) ---------- */
   function opties(lesmomenten) {
@@ -546,8 +580,9 @@ var DashCalc = (() => {
   /* Telt de student-rijen per klas en les op tot lesmoment-rijen. klassen: [{ klas, studenten }] voor de grens van
    * een klasles. Geeft { lesmomenten, vervallen }: alle lessen die doorgingen (ook geen klasles of op afspraak; de
    * berekeningen filteren zelf) en apart de vervallen lessen. */
+  /* klassen: [{ klas, studenten }]; met `vanaf` geldt die ondergrens voor een klasles in plaats van klaslesVanaf(). */
   function lesmomentenVan(studentRijen, klassen = []) {
-    const n = new Map(klassen.map((k) => [k.klas, k.studenten])), m = new Map();
+    const n = new Map(klassen.map((k) => [k.klas, k.vanaf || klaslesVanaf(k.studenten)])), m = new Map();
     for (const r of studentRijen) {
       const k = r.klas + "|" + r.sleutel;
       let g = m.get(k);
@@ -563,7 +598,7 @@ var DashCalc = (() => {
       if (r.reg === "te_laat" || GEMIST.has(r.reg)) { const k = r.reg + "|" + (r.reden || ""); (g.redenen ||= {})[k] = (g.redenen[k] || 0) + 1; }
     }
     const alle = [...m.values()];
-    for (const g of alle) g.klasles = g.ingeroosterd >= klaslesVanaf(n.get(g.klas)) ? "ja" : "nee";
+    for (const g of alle) g.klasles = g.ingeroosterd >= (n.get(g.klas) || klaslesVanaf(0)) ? "ja" : "nee";
     const op = (a, b) => oplopend(a.klas, b.klas) || oplopend(a.datum, b.datum) || oplopend(a.begin, b.begin);
     return { lesmomenten: alle.filter((g) => !g.vervallen).sort(op), vervallen: alle.filter((g) => g.vervallen).sort(op) };
   }
@@ -582,9 +617,9 @@ var DashCalc = (() => {
     return { ok: !verschillen.length, verschillen };
   }
 
-  return { DREMPELS, GROEP_MIN, KLASLES_MIN, KLASLES_AANDEEL, LAB, OVERIG, ERNST, DAGEN, DAGNAAM, GEMIST, ERBIJ,
+  return { DREMPELS, GROEP_MIN, KLASLES_MIN, KLASLES_AANDEEL, LESWEEK_AANDEEL, LAB, OVERIG, ERNST, DAGEN, DAGNAAM, GEMIST, ERBIJ,
     vakInfo, opleidingVan, klaslesVanaf, groepen, som, gem, oplopend, uniek, minuten, pct, pt, fmtPt, toon, plusDagen, dagDatum, wekenTekst,
-    leeg, match, tel, klein, trend, opties, weken, kpi, klasweek, klastotaal, rijweek, rijen, sorteerRijen, vakklas, klaslessen, slots,
+    leeg, match, tel, klein, trend, lesweken, zelfdeLesweken, inLesweken, opties, weken, kpi, klasweek, klastotaal, rijweek, rijen, sorteerRijen, vakklas, klaslessen, slots,
     basis, inSel, splitRij, eigentrend, overgangen, dagparen, samenGemist, signalen, signalenInSelectie,
     studentBasis, studentAlles, metZiekNa, telStudent, studentWeken, studenten, ongeoorloofdUren, studentSignalen, studentDetail, lesmomentenVan, controle };
 })();

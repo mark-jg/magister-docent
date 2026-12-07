@@ -220,6 +220,13 @@ test("periode: lesperiodes uit het rooster zijn een keuze, en vergelijken kan me
   assert.strictEqual(A.vergelijk(DT, nu), null, "een periode met zichzelf vergelijken doet niets");
   A._per = { key: "4w", verg: { key: "eigen", van: "2026-09-01", tot: "2026-09-30" } };
   assert.strictEqual(A.vergelijk(DT, nu).key, "eigen");
+  /* Vorig schooljaar: kan bij elke periode, ook bij het hele schooljaar; de lesweken rekent het dashboard uit. */
+  assert.strictEqual(A.metVorigJaar(), false);
+  A._per = { key: "jaar", verg: { key: "vorigjaar" } };
+  const j = A.vergelijk(DT, nu);
+  assert.deepStrictEqual([j.key, j.naam, j.van.getFullYear(), j.van.getMonth(), j.tot.getFullYear(), j.tot.getDate()], ["vorigjaar", "Vorig schooljaar", 2025, 7, 2025, 4]);
+  assert.strictEqual(A.metVorigJaar(), true);
+  assert.match(lees("content/modules/analytics.js"), /rond\(verg, "dt-an-verg", this\.VORIGJAAR, "Vorig schooljaar", "dezelfde lesweken"\)/);
 });
 
 test("Opleidingen: het eigen menu-item is los uit te zetten, behalve als Analytics uit staat", () => {
@@ -271,7 +278,7 @@ test("Analyse maken: elke vraag biedt alleen wat bij de eerdere antwoorden past"
 
   /* De vragen. Eén opleiding op school: de vraag naar de opleiding vervalt. */
   W.zetBoom({ boom: [mip], knopen: [] }); kies(["o:MIP"], ["MIP1A"]);
-  assert.strictEqual(ids(), "rol klas per namen wat klaar", "dit schooljaar: geen vraag naar vergelijken; geen redenen zonder het onderwerp waarom");
+  assert.strictEqual(ids(), "rol klas per verg namen wat klaar", "ook bij dit schooljaar de vraag naar vergelijken (met vorig schooljaar); geen redenen zonder het onderwerp waarom");
   W.zetBoom({ boom: [mip, gd], knopen: [] });
   assert.match(ids(), /^rol opl klas per /);
   /* Een opleiding met één klas: er valt geen klas te kiezen. */
@@ -279,7 +286,6 @@ test("Analyse maken: elke vraag biedt alleen wat bij de eerdere antwoorden past"
   assert.ok(!ids().includes("klas "), "één klas in de gekozen opleiding: de vraag naar klassen vervalt");
   kies(["o:GD", "o:MIP"], ["GD1A"]);
   assert.ok(ids().includes("klas "));
-  /* Vergelijken kan alleen binnen het schooljaar, dus niet bij het hele schooljaar. */
   S.per = { key: "4w", van: "", tot: "" };
   assert.ok(ids().includes("per verg namen"));
   /* De vraag naar redenen hoort bij het onderwerp "waarom". */
@@ -306,8 +312,12 @@ test("Analyse maken: elke vraag biedt alleen wat bij de eerdere antwoorden past"
   S.verg = { key: "voor", van: "", tot: "" };
   assert.ok(stenen().includes("vergelijk"));
   S.per = { key: "jaar", van: "", tot: "" };
-  assert.ok(!stenen().includes("vergelijk"), "het hele schooljaar heeft geen periode ernaast");
+  assert.ok(!stenen().includes("vergelijk"), "het hele schooljaar heeft geen periode van dit jaar ernaast");
   assert.strictEqual(W.context().verg, false);
+  /* Vorig schooljaar kan er wel naast, ook bij het hele schooljaar. */
+  S.verg = { key: "vorigjaar", van: "", tot: "" };
+  assert.ok(stenen().includes("vergelijk")); assert.strictEqual(W.context().verg, true);
+  S.verg = { key: "voor", van: "", tot: "" };
   /* Wat wegviel staat er weer zodra het eerdere antwoord verandert: het vinkje zelf blijft bewaard. */
   S.per = { key: "4w", van: "", tot: "" }; S.namen = true;
   assert.strictEqual(stenen(), [...alles].filter((id) => id !== "rooster").join(" "));

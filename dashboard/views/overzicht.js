@@ -45,6 +45,9 @@
   const SOORTEN = [["te_laat", "te_laat_pct", "Te laat", "var(--c5)"], ["ziek", "ziek_pct", "Ziek", "var(--c1)"], ["ongeoorloofd", "ongeo_pct", "Ongeoorloofd", "var(--bad)"],
     ["geoorloofd", "geo_pct", "Geoorloofd", "var(--c4)"], ["uitgestuurd", "uit_pct", "Uitgestuurd", "var(--c7)"]];
   const pct1 = (v) => (v * 100).toFixed(1).replace(".", ",") + "%";
+  /* Het verschil tussen twee aandelen die met één decimaal getoond worden, in tienden van een procentpunt: precies het
+   * verschil van de getallen die er staan. */
+  const tienden = (a, b) => Math.round(a * 1000) - Math.round(b * 1000), pt1 = (a, b) => (tienden(a, b) ? C.fmtPt(tienden(a, b) / 10) : "0 pt");
   /* Inzoomen op één soort: Magisters eigen redenen (de omschrijving van de code) elk als eigen lijn, met de aantallen
    * in een tabel eronder. De zeven grootste krijgen een lijn, de rest samen één. */
   const KLEUREN = ["var(--c1)", "var(--c5)", "var(--c4)", "var(--c7)", "var(--c6)", "var(--bad)", "var(--c0)"];
@@ -113,18 +116,91 @@
       reeksen: SOORTEN.map(([veld, p, naam, kleur]) => ({ id: veld, naam, kleur, waarde: (w) => (telt(w) ? w[p] : null), tekst: (w) => `${pct1(w[p])} (${w[veld]} van ${w.telt_mee})` })) });
   }
 
-  /* Twee periodes naast elkaar: de gekozen periode, de periode waarmee vergeleken wordt en het verschil. */
+  /* Twee periodes naast elkaar: de gekozen periode, de periode waarmee vergeleken wordt en het verschil. Bij vorig
+   * schooljaar zijn het dezelfde lesweken (D.calc.vorig), en komt er een grafiek per lesweek bij. */
+  const klein1 = (t) => t.charAt(0).toLowerCase() + t.slice(1), meerv = (n, een, meer) => `${n} ${n === 1 ? een : meer}`;
+  const wk = (maandag) => "week " + DtAanwezig.isoWeek(new Date(maandag + "T12:00:00")).w;
+  const totaal = (ws) => { const t = C.som(ws, (w) => w.telt_mee), d = (f) => (t ? C.som(ws, (w) => w[f] || 0) / t : null); return { t, aanwezig: d("aanwezig"), ongeoorloofd: d("ongeoorloofd"), ziek: d("ziek"), te_laat: d("te_laat"), lesmomenten: C.som(ws, (w) => w.lesmomenten) }; };
   function vergelijk(sec, weken, D) {
-    const v = D.calc.verg(); if (!v) return;
-    const tot = (ws) => { const t = C.som(ws, (w) => w.telt_mee), d = (f) => (t ? C.som(ws, (w) => w[f] || 0) / t : null); return { t, aanwezig: d("aanwezig"), ongeoorloofd: d("ongeoorloofd"), ziek: d("ziek"), te_laat: d("te_laat"), lesmomenten: C.som(ws, (w) => w.lesmomenten) }; };
-    const a = tot(weken), b = tot(v.weken);
-    const lijf = U.blok(sec, { titel: `Vergelijking: ${D.perNaam} en ${v.naam.charAt(0).toLowerCase() + v.naam.slice(1)}`, uitleg: b.t ? "" : "In de periode waarmee je vergelijkt zijn geen lessen opgehaald." });
+    const vp = D.vergPer; if (!vp) return;
+    const v = D.calc.verg(), jaar = vp.key === DtAnalytics.VORIGJAAR, lj = v ? v.vorig : null;
+    if (!v && !jaar) return;
+    /* Vorig schooljaar: alleen de lesweken die er toen ook waren, zodat beide kolommen over dezelfde lesweken gaan. */
+    const nu = lj ? weken.filter((w) => lj.paren.some((x) => x.nu === w.maandag)) : weken;
+    const a = totaal(nu), b = v ? totaal(v.weken) : { t: 0 };
+    const lijf = U.blok(sec, { titel: `Vergelijking: ${D.perNaam} en ${klein1(vp.naam)}`, uitleg: jaar || b.t ? "" : "In de periode waarmee je vergelijkt zijn geen lessen opgehaald." });
+    if (jaar) lijf.append(...vorigTekst(D, lj, b));
     if (!b.t) return;
-    U.lijst(lijf, [[""], [D.perNaam, 1], [v.naam, 1], ["Verschil", 1]], [["Aanwezig", "aanwezig", 1], ["Ongeoorloofd afwezig", "ongeoorloofd", -1], ["Ziek", "ziek", -1], ["Te laat", "te_laat", -1]], (tr, [naam, f, goed]) => {
-      const d = a[f] == null || b[f] == null ? null : a[f] - b[f];
-      tr.insertCell().textContent = naam; U.num(tr, C.pct(a[f])); U.num(tr, C.pct(b[f]));
-      U.num(tr, d != null && Math.abs(d) < 0.005 ? "0 pt" : C.pt(d), d == null || Math.abs(d) < 0.005 ? "" : d * goed > 0 ? "up" : "down");
+    U.lijst(lijf, [[""], [D.perNaam, 1], [vp.naam, 1], ["Verschil", 1]], [["Aanwezig", "aanwezig", 1], ["Ongeoorloofd afwezig", "ongeoorloofd", -1], ["Ziek", "ziek", -1], ["Te laat", "te_laat", -1]], (tr, [naam, f, goed]) => {
+      /* Vorig schooljaar: te laat is een klein getal, dus één decimaal; het verschil is dat van de getallen die er staan. */
+      const fijn = lj ? pct1 : C.pct, d = a[f] == null || b[f] == null ? null : a[f] - b[f];
+      tr.insertCell().textContent = naam; U.num(tr, a[f] == null ? "—" : fijn(a[f])); U.num(tr, b[f] == null ? "—" : fijn(b[f]));
+      U.num(tr, lj && d != null ? pt1(a[f], b[f]) : d != null && Math.abs(d) < 0.005 ? "0 pt" : C.pt(d), d == null || Math.abs(d) < 0.005 ? "" : d * goed > 0 ? "up" : "down");
     }).createTFoot().appendChild(h("tr", {}, [h("td", { class: "muted", text: "Lesmomenten" }), h("td", { class: "num muted", text: String(a.lesmomenten) }), h("td", { class: "num muted", text: String(b.lesmomenten) }), h("td")]));
+    if (lj && lj.paren.length > 1) perLesweek(sec, weken, v);
+  }
+  /* De regels boven de vergelijking met vorig schooljaar: welke weken naast elkaar staan, over wie het gaat, en wat er
+   * nog niet is opgehaald. */
+  function vorigTekst(D, lj, b) {
+    const st = D.vorigStand(), uit = [], p = (...k) => uit.push(h("p", { class: "muted" }, k));
+    const knop = (t) => h("button", { type: "button", class: "tekstknop geen-print", text: t, onclick: () => D.vorigOphalen() });
+    if (lj && b.t) {
+      const e = lj.paren[0], l = lj.paren[lj.paren.length - 1], een = e === l;
+      p(`Dezelfde lesweken naast elkaar: ${een ? `lesweek ${e.nr} (${wk(e.nu)})` : `lesweek ${e.nr} t/m ${l.nr} (${wk(e.nu)} t/m ${wk(l.nu).replace("week ", "")})`} naast ${een ? wk(e.toen) : `${wk(e.toen)} t/m ${wk(l.toen).replace("week ", "")}`} van vorig schooljaar. `
+        + `Vorig schooljaar zijn de lessen die de studenten van nu toen hadden: ${lj.met} van de ${meerv(lj.studenten, "student", "studenten")} had${lj.met === 1 ? "" : "den"} toen lessen in Magister.`);
+    } else if (lj) {
+      p(lj.met ? "De studenten van nu hadden in deze lesweken van vorig schooljaar geen klaslessen in Magister."
+        : `Geen van de ${meerv(lj.studenten, "student", "studenten")} had vorig schooljaar lessen in Magister. Eerstejaars hebben geen vorig schooljaar om mee te vergelijken.`);
+    }
+    if (st.mist.length) {
+      const n = meerv(st.mist.length, "klas", "klassen");
+      if (st.vragen || D._stop) p(`Van ${n} zijn de lessen van vorig schooljaar nog niet opgehaald. `, knop("Vorig schooljaar ophalen"));
+      else p(`De lessen van vorig schooljaar worden opgehaald voor ${n}. De eerste keer duurt dat ongeveer een seconde per student; daarna staan ze in de opslag van de extensie.`);
+    }
+    if (st.geen.length) p(`Vorig schooljaar ophalen lukte niet voor ${st.geen.join(", ")}. `, knop("Opnieuw proberen"));
+    return uit;
+  }
+  /* Per lesweek twee lijnen: dit schooljaar en dezelfde lesweek van vorig schooljaar. Je kiest wat je vergelijkt. */
+  const MATEN = [...SOORTEN.map(([id, veld, naam]) => [id, veld, naam]), ["aanwezig", "pct", "Aanwezig"]];
+  let maat = "te_laat";
+  function perLesweek(sec, weken, v) {
+    const hok = h("div", {}); sec.append(hok);
+    const nu = new Map(weken.map((w) => [w.maandag, w])), toen = new Map(v.weken.map((w) => [w.maandag, w]));
+    const rijen = v.vorig.paren.map((x) => ({ maandag: String(x.nr), week: "wk " + x.nr, nr: x.nr, paar: x, a: nu.get(x.nu), b: toen.get(x.toen) }));
+    const teken = () => {
+      hok.replaceChildren();
+      const [id, veld, naam] = MATEN.find((m) => m[0] === maat) || MATEN[0], laag = naam.toLowerCase();
+      const waarde = (w) => (w && w.telt_mee > 0 && !C.klein(w) ? w[veld] : null), tekst = (w) => (waarde(w) == null ? "—" : `${pct1(w[veld])} (${id === "aanwezig" ? w.aanwezig : w[id]} van ${w.telt_mee})`);
+      const { chart, legenda } = U.grafiek(hok, { titel: `Vergelijking per lesweek: ${laag}`,
+        label: `Lijngrafiek per lesweek met twee lijnen: ${laag} in dit schooljaar en in dezelfde lesweek van vorig schooljaar, als aandeel van de lessen.`,
+        uitleg: "Lesweek 1 is de eerste week met lessen van het schooljaar. Het aandeel van de lessen, per lesweek; te laat telt als aanwezig." });
+      legenda.before(h("div", { class: "keuze-groep zoom geen-print", role: "group", "aria-label": "Wat vergelijk je" }, [h("span", { class: "muted", text: "Vergelijk:" }),
+        ...MATEN.map(([m, , n]) => { const k = h("button", { type: "button", class: "sub", "aria-pressed": String(m === id), text: n }); k.addEventListener("click", () => { if (maat !== m) { maat = m; teken(); } }); return k; })]));
+      legenda.append(U.staal("var(--c0)", "Dit schooljaar", "lijn"), U.staal("var(--ref)", "Vorig schooljaar", "lijn"));
+      chart.style.position = "relative";
+      const H = 240, { svg, x, W, m } = U.kader(chart, rijen, H), T = U.tip(chart);
+      const hoogste = d3.max(rijen, (r) => Math.max(waarde(r.a) ?? 0, waarde(r.b) ?? 0)) || 0;
+      const y = id === "aanwezig" ? d3.scaleLinear([0, 1], [H - m.b, m.t]) : d3.scaleLinear([0, Math.max(0.05, hoogste)], [H - m.b, m.t]).nice();
+      U.yAs(svg, y, m, W, 4);
+      const lijn = (kant, kleur, streep) => {
+        const pts = rijen.filter((r) => waarde(r[kant]) != null);
+        svg.append("path").datum(pts).attr("fill", "none").style("stroke", kleur).attr("stroke-width", 2).attr("stroke-linejoin", "round").attr("stroke-dasharray", streep).attr("d", d3.line((r) => x(r.maandag), (r) => y(waarde(r[kant]))));
+        svg.append("g").selectAll("circle").data(pts).join("circle").attr("cx", (r) => x(r.maandag)).attr("cy", (r) => y(waarde(r[kant]))).attr("r", 3).style("fill", kleur);
+      };
+      lijn("b", "var(--ref)", "5 3"); lijn("a", "var(--c0)", null);
+      const bw = (W - m.l - m.r) / Math.max(1, rijen.length);
+      rijen.forEach((r) => svg.append("rect").attr("x", x(r.maandag) - bw / 2).attr("width", bw).attr("y", m.t).attr("height", H - m.b - m.t).attr("fill", "transparent")
+        .on("mousemove", (e) => T.toon(e, [[`Lesweek ${r.nr}`, ""], [`Dit schooljaar, ${wk(r.paar.nu)}`, tekst(r.a)], [`Vorig schooljaar, ${wk(r.paar.toen)}`, tekst(r.b)]])).on("mouseleave", () => T.weg()));
+      /* Dezelfde cijfers als tabel, voor wie de grafiek niet kan lezen of de getallen wil overnemen. */
+      const det = h("details", {}, h("summary", { text: "Cijfers per lesweek als tabel" }));
+      U.lijst(det, [["Lesweek"], ["Dit schooljaar"], [naam, 1], ["Vorig schooljaar"], [naam, 1], ["Verschil", 1]], rijen, (tr, r) => {
+        const va = waarde(r.a), vb = waarde(r.b);
+        tr.insertCell().textContent = String(r.nr); tr.insertCell().textContent = `${wk(r.paar.nu)} (${C.dagDatum(r.paar.nu)})`; U.num(tr, va == null ? "—" : pct1(va));
+        tr.insertCell().textContent = `${wk(r.paar.toen)} (${C.dagDatum(r.paar.toen)})`; U.num(tr, vb == null ? "—" : pct1(vb)); U.num(tr, va == null || vb == null ? "—" : pt1(va, vb));
+      });
+      hok.querySelector(".kaart").append(det);
+    };
+    teken();
   }
 
   Dash.view({ id: "overzicht", titel: "Overzicht", teken(sec, D) {
