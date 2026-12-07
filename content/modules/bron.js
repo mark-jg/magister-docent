@@ -6,8 +6,10 @@
  *   - bijwerken haalt alleen op wat de opslag nog niet dekt, meestal de laatste weken (LesOpslag.plan);
  *   - de gekozen map (LesOpslag) is een optionele kopie: wat er in de extensie nog niet staat wordt er één keer
  *     uit overgenomen, en na elke ronde gaat er een kopie heen als er toegang is.
- * De opslag geldt voor het lopende schooljaar; een periode die eerder begint wordt in haar geheel opgehaald en
- * niet bewaard.
+ * De opslag geldt voor het lopende schooljaar. Een periode binnen één eerder schooljaar (voor de vergelijking met
+ * vorig schooljaar) wordt per student één keer als heel schooljaar opgehaald en in de extensie bewaard bij de klas
+ * van nu: dat jaar verandert niet meer, dus daarna komt het uit de opslag. Elke andere periode die vóór dit
+ * schooljaar begint wordt in haar geheel opgehaald en niet bewaard.
  *
  * Lesregistraties en het Dashboard gebruiken dit nu; Opleidingen volgt. */
 var DtBron = {
@@ -60,9 +62,14 @@ var DtBron = {
       for (const x of z.items) if (!lln.some((l) => l.id === x.id)) lln.push(DtAanwezig.leerling(x, klas));
     }
     lln.sort((a, b) => a.klas.localeCompare(b.klas, "nl", { numeric: true }) || a.achternaam.localeCompare(b.achternaam, "nl"));
-    const kopie = map ? { naam: "map", lees: (klas) => O.lees(map, klas), schrijf: (klas, st) => O.schrijf(map, klas, st) } : null;
-    const hoofd = per.van >= new Date(O.sjJaar(nu), 7, 1) ? (opslag || kopie) : null;   // null: niets bewaren
-    const bron = { bewaard: hoofd ? hoofd.naam : null, map: hoofd && map ? map.name : null, uit: 0, deels: 0, geheel: 0, oud: 0, overgenomen: 0, mislukt: 0, geenToegang: 0, op: Date.now(), fout: null, mapFout: null };
+    /* oud: de periode valt binnen één eerder schooljaar (heel: dat schooljaar). Bewaard wordt dan in de extensie,
+     * onder dat schooljaar en de klas waarin de student nu zit; de map krijgt er geen kopie van. */
+    const sjNu = new Date(O.sjJaar(nu), 7, 1), sjOud = O.sjJaar(per.van), oud = per.tot < sjNu && O.sjJaar(per.tot) === sjOud;
+    const heel = oud ? { van: new Date(sjOud, 7, 1), tot: new Date(sjOud + 1, 6, 31, 23, 59, 59) } : null;
+    const kopie = map && !oud ? { naam: "map", lees: (klas) => O.lees(map, klas), schrijf: (klas, st) => O.schrijf(map, klas, st) } : null;
+    const jaarplek = oud && opslag ? { naam: opslag.naam, lees: (klas) => opslag.lees(klas, sjOud), schrijf: (klas, st) => opslag.schrijf(klas, st, sjOud) } : null;
+    const hoofd = oud ? jaarplek : per.van >= sjNu ? (opslag || kopie) : null;   // null: niets bewaren
+    const bron = { bewaard: hoofd ? hoofd.naam : null, map: hoofd && kopie ? map.name : null, uit: 0, deels: 0, geheel: 0, oud: 0, overgenomen: 0, mislukt: 0, geenToegang: 0, op: Date.now(), fout: null, mapFout: null };
     const bewaard = {}, gewijzigd = new Set();
     if (hoofd) for (const klas of klassen) {
       voortgang(0, 1, `Bewaarde lijst van ${klas} lezen…`, "opslag");
@@ -75,25 +82,28 @@ var DtBron = {
     const werk = lln.slice(), uit = [];
     const doe = async () => {
       while (werk.length) {
-        const l = werk.shift(), id = String(l.id), st = hoofd ? bewaard[l.klas].studenten[id] : null, dekt = !!st?.van && st.van <= O.ymd(per.van);
+        const l = werk.shift(), id = String(l.id), st = hoofd ? bewaard[l.klas].studenten[id] : null;
+        const dekt = !!st?.van && st.van <= O.ymd(oud ? heel.van : per.van) && (!oud || st.tot >= O.ymd(heel.tot));
         /* Volledig controleren: alles wat er van de student bewaard is opnieuw, niet alleen deze periode. */
         const eerste = vol && st?.van && O.datum(st.van) < per.van ? O.datum(st.van) : per.van;
-        const p = !hoofd ? { begin: per.van, vol: true } : lees && dekt && !vol && !vers ? { begin: null, vol: false } : O.plan(vol ? null : st, eerste, per.tot, nu, vers), tot = hoofd ? nu : per.tot;
+        /* Een eerder schooljaar: staat het er helemaal, dan niets; anders het hele jaar in één keer. */
+        const p = !hoofd ? { begin: per.van, vol: true } : oud ? (dekt && !vol ? { begin: null, vol: false } : { begin: heel.van, vol: true })
+          : lees && dekt && !vol && !vers ? { begin: null, vol: false } : O.plan(vol ? null : st, eerste, per.tot, nu, vers), tot = !hoofd ? per.tot : oud ? heel.tot : nu;
         voortgang(klaar, lln.length, `Student ${klaar + 1} van ${lln.length}: ${l.naam}${!p.begin ? " (al bewaard)" : p.vol ? "" : " (laatste weken aanvullen)"}`, "student");
         let lessen = st ? st.lessen : null, vervallen = st ? st.vervallen || [] : [], fout = null;
-        const geweigerd = this._geweigerd || (this._geweigerd = new Map());
+        const geweigerd = this._geweigerd || (this._geweigerd = new Map()), wie = oud ? `${id}|${sjOud}` : id;   // een weigering voor een eerder schooljaar zegt niets over dit jaar
         if (!p.begin) bron.uit++;
-        else if (kort && !vol && !vers && !dekt && Date.now() - (geweigerd.get(id) || 0) < 36e5) { lessen = null; vervallen = []; fout = 403; bron.mislukt++; bron.geenToegang++; }
+        else if (kort && !vol && !vers && !dekt && Date.now() - (geweigerd.get(wie) || 0) < 36e5) { lessen = null; vervallen = []; fout = 403; bron.mislukt++; bron.geenToegang++; }
         else {
           const { regs, rooster, status } = await vzBron.haal(l.id, p.begin, tot, { api, pauze: 120, vers: true });
           if (regs && rooster) {
             const nieuw = vzStats(regs, rooster, p.begin, tot).lessen, weg = DtLesmomenten.verrijk(nieuw, rooster, p.begin, tot), toen = Date.now();
             lessen = p.vol ? nieuw : O.voeg(st.lessen, nieuw, p.begin);
             vervallen = p.vol ? weg : O.voeg(st.vervallen, weg, p.begin);
-            if (hoofd) { bewaard[l.klas].studenten[id] = { naam: l.naam, van: p.vol ? O.ymd(p.begin) : st.van, tot: O.ymd(nu), op: toen, vol: p.vol ? toen : st.vol || 0, lessen, vervallen }; gewijzigd.add(l.klas); }
+            if (hoofd) { bewaard[l.klas].studenten[id] = { naam: l.naam, van: p.vol ? O.ymd(p.begin) : st.van, tot: O.ymd(oud ? heel.tot : nu), op: toen, vol: p.vol ? toen : st.vol || 0, lessen, vervallen }; gewijzigd.add(l.klas); }
             if (p.vol) bron.geheel++; else bron.deels++;
           } else if (dekt) bron.oud++;   // ophalen mislukte: wat er stond blijft staan
-          else { lessen = null; vervallen = []; fout = status.regs !== 200 ? status.regs : status.rooster; bron.mislukt++; if (fout === 403) { bron.geenToegang++; geweigerd.set(id, Date.now()); } }
+          else { lessen = null; vervallen = []; fout = status.regs !== 200 ? status.regs : status.rooster; bron.mislukt++; if (fout === 403) { bron.geenToegang++; geweigerd.set(wie, Date.now()); } }
         }
         /* Voor de samenvatting: de oudste aanvulling en de oudste volledige controle van de studenten in de lijst. */
         const rec = hoofd && !fout ? bewaard[l.klas].studenten[id] : null;

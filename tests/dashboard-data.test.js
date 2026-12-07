@@ -224,7 +224,20 @@ test("het ophalen: de module haalt de klas zelf op in het Magister-tabblad, zond
   const kant = lees("content/modules/aanwezigdash.js"), app = lees("dashboard/app.js");
   assert.ok(!/onConnect|tabs\.connect|tabs\.sendMessage|tabs\.query/.test(kant + app + lees("dashboard/data.js")));
   assert.match(app, /DT\.module\("aanwezigdash"\)\.haal\(DT, \{ klas, van: van\.getTime\(\), tot: tot\.getTime\(\) \}/);
-  assert.match(app, /\$\{klas\}: \$\{i\} van \$\{n\} leerlingen opgehaald/);
+  assert.match(app, /\$\{wat\}: \$\{i\} van \$\{n\} leerlingen opgehaald/);
+});
+
+test("vorig schooljaar: dezelfde pakketten, maar een klasles is elke les met minstens vijf van de studenten van nu", async () => {
+  const x = await alles(), C = x.DashCalc, [pa, pk] = x.pakketten;
+  /* Alleen de eerste vijf studenten van TST1A hadden toen lessen: de andere zeven zijn later ingestroomd. */
+  const toen = { ...pa, regs: pa.regs.filter((r) => r[0] < 5) };
+  const gewoon = x.DashData.bouw([toen, pk], C), vorig = x.DashData.bouw([toen, pk], C, { vorig: true });
+  const kl = (D) => D.klassen.find((k) => k.klas === "TST1A");
+  assert.deepStrictEqual([kl(vorig).studenten, kl(vorig).met_lessen], [12, 5], "vijf van de twaalf hadden toen lessen");
+  const klas = (D) => D.lesmomenten.filter((m) => m.klas === "TST1A" && m.klasles === "ja").length;
+  assert.ok(klas(vorig) > klas(gewoon), "vijf van de twaalf bij elkaar is toen een klasles; in dit schooljaar pas vanaf de helft van de klas");
+  assert.ok(vorig.lesmomenten.filter((m) => m.klas === "TST1A" && m.klasles === "ja").every((m) => m.ingeroosterd >= C.GROEP_MIN));
+  assert.strictEqual(x.D.klassen.find((k) => k.klas === "TST1A").met_lessen, 12);
 });
 
 test("status per student: langdurig ziek of gaat stoppen telt niet mee op klasniveau, wel op het tabblad Studenten", async () => {

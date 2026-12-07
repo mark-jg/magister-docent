@@ -107,7 +107,10 @@ var DashData = (() => {
    * en de export met namen laten hem zien), niet in telRijen, waar de lesmomenten en "samen gemist" uit komen. */
   const STATUS = { ziek: "Langdurig ziek", stopt: "Gaat stoppen" };
   const statusVan = (pk, id) => { const s = pk.status && pk.status[String(id)]; return Object.prototype.hasOwnProperty.call(STATUS, s) ? s : ""; };
-  function bouw(pakketten, C = globalThis.DashCalc) {
+  /* vorig: de pakketten zijn de lessen van de huidige studenten in het vorige schooljaar. Ze zaten toen niet per se bij
+   * elkaar in de klas en niet iedereen was er al: een klasles is dan elke les met minstens GROEP_MIN van hen. Per
+   * klas staat in `met_lessen` hoeveel studenten in de pakketten lessen hebben. */
+  function bouw(pakketten, C = globalThis.DashCalc, { vorig = false } = {}) {
     const klassen = [], studenten = [], rijen = [], controles = [], uit = new Set();
     for (const pk of pakketten.slice().sort((a, b) => String(a.klas).localeCompare(String(b.klas), "nl", { numeric: true }))) {
       const klas = pk.klas, opleiding = C.opleidingVan(klas), sids = [];
@@ -126,12 +129,13 @@ var DashData = (() => {
       for (const [si, li, reg, rd] of pk.regs) rijen.push({ sid: sids[si], klas, opleiding, ...les[li], vervallen: reg === "vervallen", reg, reden: rd ? (pk.redenen || [])[rd - 1] || "" : "", ziek_na: false });
       const [jaar] = /\d/.exec(klas) || [""];
       const niet = pk.studenten.filter((s) => statusVan(pk, s.id)).length;
-      klassen.push({ klas, opleiding, leerjaar: jaar, studenten: pk.studenten.length, tellen_niet_mee: niet, niet_opgehaald: pk.studenten.filter((s) => !s.totaal).length, opgehaald: pk.opgehaald, van: pk.van, tot_en_met: pk.tot, versie: pk.versie || "", info: pk.info || {} });
+      const met = new Set(pk.regs.filter((r) => r[2] !== "vervallen").map((r) => r[0])).size;
+      klassen.push({ klas, opleiding, leerjaar: jaar, studenten: pk.studenten.length, met_lessen: met, tellen_niet_mee: niet, niet_opgehaald: pk.studenten.filter((s) => !s.totaal).length, opgehaald: pk.opgehaald, van: pk.van, tot_en_met: pk.tot, versie: pk.versie || "", info: pk.info || {} });
     }
     const studentRijen = C.metZiekNa(rijen);
     const telRijen = uit.size ? studentRijen.filter((r) => !uit.has(r.sid)) : studentRijen;
     /* Een klasles is een les met genoeg studenten van de klas die meetellen. */
-    const { lesmomenten, vervallen } = C.lesmomentenVan(telRijen, klassen.map((k) => ({ klas: k.klas, studenten: k.studenten - k.tellen_niet_mee })));
+    const { lesmomenten, vervallen } = C.lesmomentenVan(telRijen, klassen.map((k) => ({ klas: k.klas, studenten: k.studenten - k.tellen_niet_mee, ...(vorig ? { vanaf: C.GROEP_MIN } : {}) })));
     for (const pk of pakketten) {
       const c = C.controle(lesmomenten.filter((m) => m.klas === pk.klas), pk.studenten.filter((s) => !statusVan(pk, s.id)).map((s) => s.totaal).filter(Boolean));
       const m = pk.check || { ok: true, verschillen: [] };

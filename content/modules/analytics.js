@@ -199,10 +199,19 @@ var DtAnalytics = {
     const alle = this.periodeKeuzes(DT, nu);
     return this.los(this.bewaardePeriode(), alle, nu) || alle[0];
   },
-  /* De periode waarmee vergeleken wordt, of null. "voor" is de even lange periode direct ervoor. */
+  /* De periode waarmee vergeleken wordt, of null. "voor" is de even lange periode direct ervoor. "vorigjaar" zijn
+   * dezelfde lesweken van het vorige schooljaar: welke weken dat zijn volgt uit de lessen (het schooljaar begint niet
+   * elk jaar in dezelfde week), dus dat rekent de pagina Analytics zelf uit (DashCalc.zelfdeLesweken); van en tot zijn
+   * hier de datums een jaar eerder. */
+  VORIGJAAR: "vorigjaar",
+  metVorigJaar() { return this.bewaardePeriode().verg?.key === this.VORIGJAAR; },
   vergelijk(DT, nu = new Date()) {
     const v = this.bewaardePeriode().verg; if (!v || !v.key) return null;
     const per = this.periode(DT, nu), alle = this.periodeKeuzes(DT, nu);
+    if (v.key === this.VORIGJAAR) {
+      const toen = (d) => new Date(d.getFullYear() - 1, d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds());
+      return { key: this.VORIGJAAR, naam: "Vorig schooljaar", van: toen(per.van), tot: toen(per.tot) };
+    }
     if (v.key === "voor") {
       const a = per.van, dagen = Math.round((new Date(per.tot.getFullYear(), per.tot.getMonth(), per.tot.getDate()) - new Date(a.getFullYear(), a.getMonth(), a.getDate())) / 864e5) + 1;
       const tot = new Date(a.getFullYear(), a.getMonth(), a.getDate() - 1, 23, 59, 59), van = new Date(a.getFullYear(), a.getMonth(), a.getDate() - dagen);
@@ -341,7 +350,8 @@ var DtAnalytics = {
     if (el._periode) el.append(...this.periodeKies(DT));
   },
   /* De periodekeuze in de balk: één knop met een menu. Links de periode (snel, lesperiodes, eigen periodes of eigen
-   * datums), rechts waarmee je vergelijkt. Geldt na Toepassen. */
+   * datums), rechts waarmee je vergelijkt: een andere periode van dit schooljaar, of dezelfde lesweken van het vorige.
+   * Geldt na Toepassen. */
   periodeKies(DT) {
     const nu = new Date(), per = this.periode(DT, nu), vg = this.vergelijk(DT, nu), keuzes = this.periodeKeuzes(DT, nu), ymd = (d) => DtAanwezig.ymd(d);
     const b = this.bewaardePeriode(), kort = (d) => d.toLocaleDateString("nl-NL", { day: "numeric", month: "short" });
@@ -389,7 +399,8 @@ var DtAnalytics = {
       DT.el("div", { class: "dt-an-perkols" }, [
         DT.el("div", { class: "dt-an-perkol", role: "radiogroup", "aria-label": "Periode" }, [DT.el("div", { class: "dt-an-perkop", text: "Periode" }), ...lijst(kies, "dt-an-per", true)]),
         DT.el("div", { class: "dt-an-perkol", role: "radiogroup", "aria-label": "Vergelijken met" }, [DT.el("div", { class: "dt-an-perkop", text: "Vergelijken met" }),
-          rond(verg, "dt-an-verg", "", "Niet vergelijken"), rond(verg, "dt-an-verg", "voor", "De periode ervoor", "even lang"), ...lijst(verg, "dt-an-verg", false)])]),
+          rond(verg, "dt-an-verg", "", "Niet vergelijken"), rond(verg, "dt-an-verg", "voor", "De periode ervoor", "even lang"),
+          rond(verg, "dt-an-verg", this.VORIGJAAR, "Vorig schooljaar", "dezelfde lesweken"), ...lijst(verg, "dt-an-verg", false)])]),
       DT.el("div", { class: "dt-an-voet" }, [fout, weg, pas]));
     sync();
     return [DT.el("span", { class: "dt-an-school dt-an-per", text: "Periode" }), DT.el("span", { class: "dt-an-anker" }, [knop, menu])];

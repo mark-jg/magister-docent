@@ -47,12 +47,15 @@
     { id: "zelf", naam: "Ik kies zelf", uitleg: "Begin leeg en vink aan wat je wilt laten zien", stenen: [], redenen: [] },
   ];
   /* De vragen, in volgorde. als(): de vraag wordt alleen gesteld als er na de eerdere antwoorden iets te kiezen is. */
+  /* Vergelijken met dezelfde lesweken van vorig schooljaar (DtAnalytics.VORIGJAAR): kan bij elke periode, ook het
+   * hele schooljaar. Een andere periode van dit schooljaar ernaast kan alleen bij een deel van het jaar. */
+  const VORIGJAAR = "vorigjaar";
   const STAPPEN = [
     { id: "rol", naam: "Voor wie" },
     { id: "opl", naam: "Opleiding", als: () => !!B && B.boom.length > 1 },
     { id: "klas", naam: "Klassen", als: () => !S.opl.size || klassenVanOpl().length > 1 },
     { id: "per", naam: "Periode" },
-    { id: "verg", naam: "Vergelijken", als: () => S.per.key !== "jaar" },
+    { id: "verg", naam: "Vergelijken" },
     { id: "namen", naam: "Namen" },
     { id: "wat", naam: "Onderwerpen" },
     { id: "reden", naam: "Redenen", als: () => stenenNu().some((s) => s.id === "waarom") },
@@ -70,7 +73,7 @@
   /* Wat de eerdere antwoorden zeggen over de selectie; de latere vragen en de dia's richten zich hiernaar. */
   function context() {
     const opls = B ? B.boom.filter((o) => o.klassen.some((k) => S.kies.has(k))) : [];
-    return { klassen: [...S.kies], nKlas: S.kies.size, opls, jaren: opls.flatMap((o) => o.kinderen.filter((j) => j.klassen.some((k) => S.kies.has(k)))), verg: !!S.verg.key && S.per.key !== "jaar", namen: S.namen };
+    return { klassen: [...S.kies], nKlas: S.kies.size, opls, jaren: opls.flatMap((o) => o.kinderen.filter((j) => j.klassen.some((k) => S.kies.has(k)))), verg: !!S.verg.key && (S.per.key !== "jaar" || S.verg.key === VORIGJAAR), namen: S.namen };
   }
   const naamVan = (s, c) => (typeof s.naam === "function" ? s.naam(c) : s.naam);
   const stenenNu = () => { const c = context(); return STENEN.filter((s) => S.stenen.has(s.id) && !(s.als && s.als(c))); };
@@ -236,17 +239,19 @@
   }
   function stapVergelijk(sec, D, her) {
     const { nu, alle, vast } = periodes(S.verg.key), per = DtAnalytics.los(S.per, alle, nu) || alle[0], voor = ervoor(per, alle[0].van);
-    const andere = vast.filter((x) => x.key !== S.per.key && !(+x.van === +per.van && +x.tot === +per.tot));
+    const jaar = per.key === "jaar", andere = jaar ? [] : vast.filter((x) => x.key !== S.per.key && !(+x.van === +per.van && +x.tot === +per.tot));
     /* Een eerder antwoord dat bij deze periode niet meer kan (de periode zelf, of niets ervoor): dan niet vergelijken. */
-    if (S.verg.key && S.verg.key !== "eigen" && !(S.verg.key === "voor" ? voor : andere.some((x) => x.key === S.verg.key))) S.verg.key = "";
+    if (S.verg.key && S.verg.key !== VORIGJAAR && (jaar || (S.verg.key !== "eigen" && !(S.verg.key === "voor" ? voor : andere.some((x) => x.key === S.verg.key))))) S.verg.key = "";
     const kies = (key) => () => { S.verg.key = key; if (key) S.stenen.add("vergelijk"); her(); };
     const zetKnoppen = vraag(sec, D, { titel: `Waarmee vergelijk je ${per.key === "eigen" ? "deze periode" : klein1(per.naam)}?`, klaar: perGoed(S.verg),
-      uitleg: "Vergelijken kan binnen dit schooljaar. Beide periodes komen dan naast elkaar te staan, ook per klas en per vak.",
+      uitleg: jaar ? "Het hele schooljaar vergelijk je met dezelfde lesweken van vorig schooljaar. Beide komen dan naast elkaar te staan, ook per klas."
+        : "Vergelijken kan met een andere periode van dit schooljaar, of met dezelfde lesweken van vorig schooljaar. Beide komen dan naast elkaar te staan, ook per klas en per vak.",
       inhoud: [h("div", { class: "wz-opties twee", role: "radiogroup", "aria-label": "Vergelijken met" }, [
         optie("radio", "Niet vergelijken", "", !S.verg.key, kies(""), { k: "verg-" }),
-        voor ? optie("radio", "De periode ervoor", `Even lang: ${bereik(voor)}`, S.verg.key === "voor", kies("voor"), { k: "verg-voor" }) : null,
+        voor && !jaar ? optie("radio", "De periode ervoor", `Even lang: ${bereik(voor)}`, S.verg.key === "voor", kies("voor"), { k: "verg-voor" }) : null,
+        optie("radio", "Vorig schooljaar", "Dezelfde lesweken; de studenten van nu, een jaar eerder", S.verg.key === VORIGJAAR, kies(VORIGJAAR), { k: "verg-vorigjaar" }),
         ...andere.map((x) => optie("radio", x.naam, lessenIn(D, x) === false ? "Geen lessen van deze klassen" : bereik(x), S.verg.key === x.key, kies(x.key), { k: "verg-" + x.key, uit: lessenIn(D, x) === false })),
-        optie("radio", "Eigen datums", "Binnen dit schooljaar", S.verg.key === "eigen", kies("eigen"), { k: "verg-eigen" })]),
+        jaar ? null : optie("radio", "Eigen datums", "Binnen dit schooljaar", S.verg.key === "eigen", kies("eigen"), { k: "verg-eigen" })]),
         S.verg.key === "eigen" ? datums(S.verg, "verg", () => zetKnoppen(perGoed(S.verg))) : null] });
   }
   /* Wat niet bij de eerdere antwoorden past staat er niet tussen; één regel eronder zegt wat en waarom. */
@@ -348,7 +353,9 @@
     },
     vergelijk(D) {
       const v = D.calc.verg(); if (!v) return "";
-      const deel = (ws) => { const t = C.som(ws, (w) => w.telt_mee); return t ? C.som(ws, (w) => w.aanwezig) / t : null; }, a = deel(D.calc.weken()), b = deel(v.weken);
+      const deel = (ws) => { const t = C.som(ws, (w) => w.telt_mee); return t ? C.som(ws, (w) => w.aanwezig) / t : null; }, b = deel(v.weken);
+      /* Vorig schooljaar: alleen de lesweken die er toen ook waren, net als in de tabel op de dia. */
+      const a = deel(v.vorig ? D.calc.weken().filter((w) => v.vorig.paren.some((x) => x.nu === w.maandag)) : D.calc.weken());
       if (a == null || b == null) return "";
       const pt = Math.round((a - b) * 100);
       return `${C.pct(a)} aanwezig, tegen ${C.pct(b)} in ${klein1(v.naam)}: ${!pt ? "gelijk gebleven" : `${Math.abs(pt)} procentpunt ${pt > 0 ? "hoger" : "lager"}`}.`;

@@ -200,6 +200,30 @@ test("gedeelde bron: een klas die alleen in de map staat wordt één keer overge
   assert.strictEqual(await BronOpslag.ruimOp(Date.now() + BronOpslag.OUD + 864e5), 1);
 });
 
+test("gedeelde bron: een vorig schooljaar wordt per student één keer in zijn geheel opgehaald en daarna uit de opslag gelezen", async () => {
+  await BronOpslag.wis();
+  const nu = new Date(), sj = O.sjJaar(nu), per = { van: new Date(sj - 1, 8, 1), tot: new Date(sj - 1, 10, 30, 23, 59, 59) };   // september t/m november van vorig schooljaar
+  const begins = () => api.urls.filter((u) => /afspraken\?/.test(u)).map((u) => [/begin=([\d-]+)/.exec(u)[1], /einde=([\d-]+)/.exec(u)[1]]);
+  api.urls.length = 0;
+  const eerste = await B.werkBij(DT, ["MIP1A"], per, () => {}, { opslag: plek(), map: nepMap() });
+  assert.strictEqual(eerste.bron.bewaard, "extensie"); assert.strictEqual(eerste.bron.geheel, 2); assert.strictEqual(eerste.bron.map, null, "geen kopie in de map");
+  assert.deepStrictEqual(begins(), [[`${sj - 1}-08-01`, `${sj}-07-31`], [`${sj - 1}-08-01`, `${sj}-07-31`]], "het hele schooljaar, niet alleen de gevraagde maanden");
+  assert.deepStrictEqual(kaal((await BronOpslag.lijst(HOST)).map((x) => [x.klas, x.sj, x.studenten])), [["MIP1A", sj - 1, 2]], "bewaard onder het vorige schooljaar");
+  assert.ok(eerste.studenten[0].lessen.length > 40 && eerste.studenten[0].lessen.every((l) => l.begin >= per.van && l.einde <= per.tot), "alleen de lessen van de gevraagde periode komen terug");
+  /* Daarna, ook voor een andere periode in dat schooljaar: niets meer uit Magister. */
+  api.urls.length = 0;
+  const weer = await B.werkBij(DT, ["MIP1A"], { van: new Date(sj - 1, 7, 1), tot: new Date(sj, 6, 31, 23, 59, 59) }, () => {}, { opslag: plek(), vers: true });
+  assert.strictEqual(weer.bron.uit, 2); assert.deepStrictEqual(begins(), []);
+  assert.ok(weer.studenten[0].lessen.length > eerste.studenten[0].lessen.length);
+  /* Het lopende schooljaar staat er los van. */
+  await B.werkBij(DT, ["MIP1A"], { van: new Date(sj, 7, 1), tot: nu }, () => {}, { opslag: plek() });
+  assert.deepStrictEqual(kaal((await BronOpslag.lijst(HOST)).map((x) => [x.klas, x.sj])), [["MIP1A", sj], ["MIP1A", sj - 1]]);
+  /* Een periode over twee schooljaren heen wordt niet bewaard. */
+  await BronOpslag.wis();
+  const over = await B.werkBij(DT, ["MIP1A"], { van: new Date(sj - 2, 10, 1), tot: new Date(sj - 1, 10, 30) }, () => {}, { opslag: plek() });
+  assert.strictEqual(over.bron.bewaard, null); assert.strictEqual((await BronOpslag.lijst(HOST)).length, 0);
+});
+
 test("Opleidingen leest de lessen uit de gedeelde bron: zelfde weektelling, en een bekende student alleen vanaf de grens", async () => {
   await BronOpslag.wis();
   const R = ctx.uit.OplReken, nu = new Date(), sjVan = R.sjStart(nu);
