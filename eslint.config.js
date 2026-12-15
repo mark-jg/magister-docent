@@ -20,6 +20,7 @@ const GEDEELD = {
   XlsxVisueel: "writable",                // modules/xlsx-visueel.js
   DtLesmomenten: "writable",              // modules/aanwezig-lesmomenten.js
   DtPseudo: "writable",                   // modules/pseudoniem.js
+  DtDossier: "writable",                   // modules/dossier-kern.js
   DtDashPak: "writable",                  // modules/aanwezigdash.js
   DashCalc: "writable", DashOpslag: "writable", DashData: "writable", DashStijl: "writable", DashStijlPagina: "writable", DashUI: "writable", Dash: "writable", DashExport: "writable",   // dashboard/*.js
   d3: "readonly",                         // lib/d3.min.js

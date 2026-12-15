@@ -191,6 +191,7 @@ DT.register({
           ["export", "Excel", "Alt+E", () => DtKolom.opdracht("export")],
           ["mail", "Mail coach", "Alt+M", () => DtKolom.opdracht("mail-coach")],
           ...(DT.settings.aanwezigexport?.enabled !== false ? [["aanwezigexport", "Klas → Excel", "", pagina("klasExcel")]] : []),
+          ...(DT.settings.dossier?.enabled !== false ? [["dossier", "Dossier-export", "", pagina("dossier")]] : []),
           /* Analytics: één knop voor Dashboard, Lesregistraties en Opleidingen (de pagina onthoudt het laatste onderdeel). */
           ...(DT.settings.analytics?.enabled !== false && ["aanwezigdash", "lesreg", "opleidingen"].some((m) => DT.settings[m]?.enabled !== false) ? [["aanwezigdash", "Analytics", "", pagina("analytics")]] : []),
           ...(DT.settings.analytics?.enabled !== false && DT.settings.aanwezigdash?.enabled !== false ? [["aanwezigexport", "Bespreeklijst", "", pagina("bespreeklijst")]] : []),
@@ -252,6 +253,7 @@ const DT_ICONS = Object.fromEntries(Object.entries({
   aanwezigdash: `<path d="M4 20h16"/><rect x="5" y="11" width="3" height="6" rx="1"/><rect x="10.5" y="6" width="3" height="11" rx="1"/><rect x="16" y="9" width="3" height="8" rx="1"/>`,
   leaderboard: `<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7"/>`,
   aanwezigexport: `<rect x="4" y="3" width="16" height=""18" rx="3"/><path d="M8 8l4 5M12 8l-4 5M14 9h3M14 13h3M8 17h9"/>`,
+  dossier: `<path d="M4 6h16v4H4zM6 10v9h12v-9M10 14h4"/>`,
   periodes: `<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M7 15h4M13 15h4"/>`,
   melding: `<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 8l9 6 9-6"/>`,
   cb: `<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6M12 2v3"/>`,
