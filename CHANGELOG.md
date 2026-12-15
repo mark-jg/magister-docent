@@ -4,7 +4,7 @@ Nieuwste versie bovenaan. Elke regel begint met `- X.Y.Z:`; `scripts/release.sh`
 
 ## Nog niet uitgebracht (dev)
 
-Nog niets.
+- Dossier-export (nieuw onderdeel, standaard aan): logboek en verzuim van studenten als zip-bestand op je eigen computer, als offline back-up. Voor één student (knop "Dossier-export" naast "+ Toevoegen" in Begeleiding › Logboek, of de zijkolom terwijl een leerlingkaart open staat), voor een hele klas (zijkolom › Acties › Dossier-export: kies de klas) of voor de aangevinkte leerlingen in het leerlingenoverzicht (knop "Dossier-export" boven de lijst). In de zip staan Overzicht.xlsx (één regel per student, alle logboekitems onder elkaar en het verzuim per schooljaar) en per student een map met Dossier.html (om te lezen of af te drukken, werkt zonder internet), Gegevens.xlsx (logboek, velden, geschiedenis, inschrijvingen, verzuim per vak en per maand, alle lessen met registraties) en Ruwe gegevens.json (alles wat Magister teruggaf). Per logboekitem: type, omschrijving, wie het plaatste en wanneer, verloopdatum, inhoud, de ingevulde formuliervelden, reactie op, de geschiedenis (wie wat wanneer wijzigde) en desgewenst welke rollen het mogen zien. Je kiest de hele inschrijving (alle schooljaren) of alleen dit schooljaar. Van bijlagen staat alleen de naam erin; de bestanden zelf blijven in Magister. Er wordt alleen gelezen, met je eigen sessie, en er gaat niets naar buiten.
 
 ## Uitgebracht
 

@@ -47,7 +47,7 @@ test("alle content-scripts laden samen in manifestvolgorde en elke module meldt 
    * werken (thema, tabellen, de Te laat-balie die een notitie invult) melden zich daar aan. */
   const frame = laad(blokken.filter((c) => c.all_frames === true).flatMap((c) => c.js).filter((f) => f !== "content/boot.js"), omgeving());
   /* panel: Alt+D in een frame geeft de opdracht door aan het hoofdvenster. */
-  for (const id of ["theme", "panel", "tables", "quickinput", "leerlingdash", "aanwezigexport", "melding", "pva", "cb"]) assert.ok(frame.window.DT.module(id), `module ${id} ontbreekt in een frame`);
+  for (const id of ["theme", "panel", "tables", "quickinput", "leerlingdash", "aanwezigexport", "dossier", "melding", "pva", "cb"]) assert.ok(frame.window.DT.module(id), `module ${id} ontbreekt in een frame`);
   for (const id of ["analytics", "lesreg", "opleidingen", "leaderboard", "lestools"]) assert.ok(!frame.window.DT.module(id), `module ${id} hoort niet in een frame`);
 });
 

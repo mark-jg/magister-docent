@@ -64,6 +64,8 @@
         "content/modules/aanwezig-lesmomenten.js",
         "content/modules/pseudoniem.js",
         "content/modules/aanwezigexport.js",
+        "content/modules/dossier-kern.js",
+        "content/modules/dossier.js",
         "content/modules/xlsx-visueel.js",
         "content/modules/pva-docx.js",
         "content/modules/magisterforms.js"

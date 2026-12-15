@@ -28,6 +28,9 @@ globalThis.DT_DEFAULTS = {
   /* Analyse maken: de wizard die met een paar vragen een analyse als dia's of rapport samenstelt. Standaard uit. */
   wizard: { enabled: false },
   aanwezigexport: { enabled: true, bladLesmoment: true, bladWeek: true, bladLeerling: false, pseudoniem: true, bladStudent: false, kleinWeg: true, opAfspraak: ["SLBG", "RECOVERY", "Recovery"] },
+  /* Dossier-export: logboek en verzuim van studenten naar een zip-bestand. periode: alles (hele inschrijving) |
+   * jaar (dit schooljaar); geschiedenis en toegang: per logboekitem mee ophalen. */
+  dossier: { enabled: true, periode: "alles", logboek: true, verzuim: true, geschiedenis: true, toegang: false },
   /* Lesregistraties: aanwezigheid van klassen per vak/docent over een periode (zijkolom › Acties). */
   lesreg: { enabled: true },
   /* zonderGeoorloofd: ziek en geoorloofd afwezig tellen niet mee in de ranglijst (knop op het leaderboard). */
@@ -111,6 +114,7 @@ globalThis.DT_MODULES_LIST = [
   ["aanwezigdash", "Analytics: Dashboard", "Klassen, vakken, studenten en de bespreeklijst", "#0A84FF"],
   ["lesreg", "Analytics: Lesregistraties", "Klassen per vak of docent", "#30B0C7"],
   ["pva", "Plan van aanpak", "Bij Begeleiding van een student", "#FF9500"],
+  ["dossier", "Dossier-export", "Logboek en verzuim naar een zip-bestand", "#1B3A5C"],
   ["melding", "Mail bij melding", "Concept naar de coach", "#FF3B30"],
   ["ai", "AI-hulp", "Prompt uit tabel of selectie", "#A2845E"],
   ["opleidingen", "Analytics: Opleidingen", "Inschrijvingen en aanwezigheid per opleiding", "#5856D6"],
